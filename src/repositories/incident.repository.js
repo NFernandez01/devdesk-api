@@ -93,6 +93,27 @@ export const incidentRepository = {
     return result.rows[0] || null;
   },
 
+  async updateStatusForTechnician(id, status, technicianId) {
+    const query = `
+      UPDATE incidents
+      SET
+        status = $1,
+        updated_at = NOW()
+      WHERE
+        id = $2
+        AND assigned_to = $3
+      RETURNING *;
+    `;
+
+    const result = await pool.query(query, [
+      status,
+      id,
+      technicianId
+    ]);
+
+    return result.rows[0] || null;
+  },
+
   async updatePriority(id, priority) {
     const query = `
       UPDATE incidents

@@ -595,6 +595,100 @@ test("Incidents API integration", async () => {
     )
   );
 
+    // 27. El técnico puede actualizar el estado de su incidente asignado.
+  const technicianUpdateResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/status`,
+    {
+      method: "PATCH",
+      headers: {
+        ...technicianHeaders,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        status: "resolved"
+      })
+    }
+  );
+
+  assert.equal(technicianUpdateResponse.status, 200);
+
+  const technicianUpdateData = await technicianUpdateResponse.json();
+
+  assert.equal(technicianUpdateData.data.status, "resolved");
+  assert.equal(technicianUpdateData.data.assigned_to, technicianId);
+
+  // 28. Un segundo técnico no puede modificar el incidente ajeno.
+  // Aunque intente enviar el ID del técnico propietario, no debe funcionar.
+  const secondTechnicianUpdateResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/status`,
+    {
+      method: "PATCH",
+      headers: {
+        ...secondTechnicianHeaders,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        status: "closed",
+        technicianId
+      })
+    }
+  );
+
+  assert.equal(secondTechnicianUpdateResponse.status, 404);
+
+  // 29. El técnico no puede enviar un estado inválido.
+  const technicianInvalidStatusResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/status`,
+    {
+      method: "PATCH",
+      headers: {
+        ...technicianHeaders,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        status: "pending"
+      })
+    }
+  );
+
+  assert.equal(technicianInvalidStatusResponse.status, 400);
+
+  // 30. El técnico recibe 404 si el incidente no existe.
+  const technicianMissingIncidentResponse = await fetch(
+    `${baseUrl}/incidents/999999999/status`,
+    {
+      method: "PATCH",
+      headers: {
+        ...technicianHeaders,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        status: "resolved"
+      })
+    }
+  );
+
+  assert.equal(technicianMissingIncidentResponse.status, 404);
+
+  // 31. El administrador sigue pudiendo actualizar cualquier incidente.
+  const adminUpdateAfterAssignmentResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/status`,
+    {
+      method: "PATCH",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        status: "closed"
+      })
+    }
+  );
+
+  assert.equal(adminUpdateAfterAssignmentResponse.status, 200);
+
+  const adminUpdateAfterAssignmentData =
+  await adminUpdateAfterAssignmentResponse.json();
+
+  assert.equal(adminUpdateAfterAssignmentData.data.status, "closed");
+
   // 8. Verificar un ID inexistente.
   const missingResponse = await fetch(
     `${baseUrl}/incidents/999999999`,

@@ -92,20 +92,32 @@ export const incidentController = {
 
   async updateStatus(req, res, next) {
     try {
-      if (req.user.role !== "admin") {
-        throw new AppError("You are not authorized to update incident status", 403);
-      }
-
       const { id } = req.params;
 
       if (!/^[1-9]\d*$/.test(id)) {
         throw new AppError("Invalid incident ID", 400);
       }
 
-      const incident = await incidentService.updateIncidentStatus(
-        id,
-        req.body.status
-      );
+      const { status } = req.body;
+      let incident;
+
+      if (req.user.role === "admin") {
+        incident = await incidentService.updateIncidentStatus(
+          id,
+          status
+        );
+      } else if (req.user.role === "technician") {
+        incident = await incidentService.updateAssignedIncidentStatus(
+          id,
+          status,
+          req.user.id
+        );
+      } else {
+        throw new AppError(
+          "You are not authorized to update incident status",
+          403
+        );
+      }
 
       return res.status(200).json({
         success: true,

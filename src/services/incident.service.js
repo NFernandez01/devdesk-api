@@ -77,6 +77,28 @@ export const incidentService = {
 
     return incident;
   },
+  
+  async updateAssignedIncidentStatus(id, status, technicianId) {
+    if (!allowedStatuses.includes(status)) {
+      throw new AppError("Invalid incident status", 400);
+    }
+
+    if (!technicianId) {
+      throw new AppError("Technician ID is required", 400);
+    }
+
+    const incident = await incidentRepository.updateStatusForTechnician(
+      id,
+      status,
+      technicianId
+    );
+
+    if (!incident) {
+      throw new AppError("Incident not found", 404);
+    }
+
+    return incident;
+  },
 
   async updateIncidentPriority(id, priority) {
     if (!allowedPriorities.includes(priority)) {
