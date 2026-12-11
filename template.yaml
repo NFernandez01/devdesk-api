@@ -22,6 +22,18 @@ Resources:
     Properties:
       StageName: '$default'
       Description: DevDesk REST API
+      CorsConfiguration:
+        AllowOrigins:
+          - http://localhost:5173
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+        MaxAge: 600
 
   DevDeskFunction:
     Type: AWS::Serverless::Function
