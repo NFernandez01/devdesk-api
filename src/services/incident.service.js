@@ -46,6 +46,24 @@ export const incidentService = {
     return incidentRepository.findById(id, filters);
   },
 
+  async getAssignedIncidents(technicianId) {
+    if (!technicianId) {
+      throw new AppError("Technician ID is required", 400);
+    }
+
+    const technician = await userRepository.findById(technicianId);
+
+    if (!technician) {
+      throw new AppError("Technician not found", 404);
+    }
+
+    if (technician.role !== "technician") {
+      throw new AppError("User must have technician role", 403);
+    }
+
+    return incidentRepository.findAssignedToTechnician(technicianId);
+  },
+
   async updateIncidentStatus(id, status) {
     if (!allowedStatuses.includes(status)) {
       throw new AppError("Invalid incident status", 400);

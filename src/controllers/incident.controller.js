@@ -39,6 +39,29 @@ export const incidentController = {
     }
   },
 
+  async findAssigned(req, res, next) {
+    try {
+      if (req.user.role !== "technician") {
+        throw new AppError(
+          "Only technicians can access their assigned incidents",
+          403
+        );
+      }
+
+      const incidents = await incidentService.getAssignedIncidents(
+        req.user.id
+      );
+
+      return res.status(200).json({
+        success: true,
+        total: incidents.length,
+        data: incidents
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async findById(req, res, next) {
     try {
       const { id } = req.params;

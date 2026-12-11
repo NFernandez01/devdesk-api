@@ -8,18 +8,16 @@ import { pool } from "../src/config/database.js";
 
 let server;
 let baseUrl;
-
 let userId;
 let authToken;
-
 let secondUserId;
 let secondAuthToken;
-
 let adminToken;
-
 let technicianId;
-
 let createdIncidentId;
+let secondTechnicianId;
+let technicianToken;
+let secondTechnicianToken;
 
 before(async () => {
   // 1. Buscamos el primer usuario normal.
@@ -105,6 +103,41 @@ before(async () => {
 
   technicianId = technicianResult.rows[0].id;
 
+  // Generamos el JWT del primer técnico.
+  technicianToken = jwt.sign(
+    {
+      sub: String(technicianId),
+      role: "technician"
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: "5m" }
+  );
+
+  // Creamos un segundo técnico para comprobar el aislamiento.
+  const secondTechnicianResult = await pool.query(
+    `
+      INSERT INTO users (name, email, password_hash, role)
+      VALUES ($1, $2, $3, 'technician')
+      RETURNING id;
+    `,
+    [
+      "Second Integration Test Technician",
+      `technician-second-${uniqueSuffix}@devdesk.local`,
+      "integration-test-hash"
+    ]
+  );
+
+  secondTechnicianId = secondTechnicianResult.rows[0].id;
+
+  secondTechnicianToken = jwt.sign(
+    {
+      sub: String(secondTechnicianId),
+      role: "technician"
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: "5m" }
+  );
+
   // 4. Iniciamos Express en un puerto disponible.
   server = app.listen(0);
 
@@ -130,6 +163,13 @@ after(async () => {
     await pool.query(
       "DELETE FROM users WHERE id = $1",
       [technicianId]
+    );
+  }
+ 
+  if (secondTechnicianId) {
+    await pool.query(
+      "DELETE FROM users WHERE id = $1",
+      [secondTechnicianId]
     );
   }
 
@@ -168,6 +208,14 @@ test("Incidents API integration", async () => {
   const adminHeaders = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${adminToken}`
+  };
+
+  const technicianHeaders = {
+    Authorization: `Bearer ${technicianToken}`
+  };
+
+  const secondTechnicianHeaders = {
+    Authorization: `Bearer ${secondTechnicianToken}`
   };
 
   // 2. Verificar validación de datos.
@@ -478,6 +526,73 @@ test("Incidents API integration", async () => {
   assert.equal(
     assignedData.message,
     "Technician assigned successfully"
+  );
+
+
+  // 22. Un usuario normal no puede consultar incidentes asignados.
+  const userAssignedResponse = await fetch(
+    `${baseUrl}/incidents/assigned`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(userAssignedResponse.status, 403);
+
+  // 23. Un administrador tampoco utiliza el endpoint de técnicos.
+  const adminAssignedResponse = await fetch(
+    `${baseUrl}/incidents/assigned`,
+    { headers: adminHeaders }
+  );
+
+  assert.equal(adminAssignedResponse.status, 403);
+
+  // 24. El técnico puede consultar sus incidentes asignados.
+  const technicianAssignedResponse = await fetch(
+    `${baseUrl}/incidents/assigned`,
+    { headers: technicianHeaders }
+  );
+
+  assert.equal(technicianAssignedResponse.status, 200);
+
+  const technicianAssignedData = await technicianAssignedResponse.json();
+
+  assert.equal(technicianAssignedData.total, 1);
+
+  assert.ok(
+    technicianAssignedData.data.some(
+      (incident) => incident.id === createdIncidentId
+    )
+  );
+
+  // 25. Un segundo técnico no ve incidentes asignados al primero.
+  const secondTechnicianResponse = await fetch(
+    `${baseUrl}/incidents/assigned`,
+    { headers: secondTechnicianHeaders }
+  );
+
+  assert.equal(secondTechnicianResponse.status, 200);
+
+  const secondTechnicianData = await secondTechnicianResponse.json();
+
+  assert.equal(secondTechnicianData.total, 0);
+  assert.deepEqual(secondTechnicianData.data, []);
+
+  // 26. Manipular un parámetro de URL no permite consultar
+  // incidentes asignados a otro técnico.
+  const manipulatedResponse = await fetch(
+    `${baseUrl}/incidents/assigned?technicianId=${secondTechnicianId}`,
+    { headers: technicianHeaders }
+  );
+
+  assert.equal(manipulatedResponse.status, 200);
+
+  const manipulatedData = await manipulatedResponse.json();
+
+  assert.equal(manipulatedData.total, 1);
+
+  assert.ok(
+    manipulatedData.data.some(
+      (incident) => incident.id === createdIncidentId
+    )
   );
 
   // 8. Verificar un ID inexistente.

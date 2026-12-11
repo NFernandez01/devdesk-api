@@ -26,7 +26,6 @@ export const incidentRepository = {
     return result.rows[0];
   },
 
-  
   async findAll(filters = {}) {
     let query = `
       SELECT *
@@ -64,6 +63,19 @@ export const incidentRepository = {
     const result = await pool.query(query, values);
 
     return result.rows[0] || null;
+  },
+
+  async findAssignedToTechnician(technicianId) {
+    const query = `
+      SELECT *
+      FROM incidents
+      WHERE assigned_to = $1
+      ORDER BY created_at DESC;
+    `;
+
+    const result = await pool.query(query, [technicianId]);
+
+    return result.rows;
   },
 
   async updateStatus(id, status) {
@@ -110,5 +122,4 @@ export const incidentRepository = {
 
     return result.rows[0] || null;
   }
-
 };
