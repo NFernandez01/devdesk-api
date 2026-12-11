@@ -46,6 +46,20 @@ export const incidentService = {
     return incidentRepository.findById(id, filters);
   },
 
+  async getIncidentHistory(id, user) {
+    if (!user?.id || !user?.role) {
+      throw new AppError("Authenticated user is required", 401);
+    }
+
+    const history = await incidentRepository.findHistory(id, user);
+
+    if (history === null) {
+      throw new AppError("Incident not found", 404);
+    }
+
+    return history;
+  },
+
   async getAssignedIncidents(technicianId) {
     if (!technicianId) {
       throw new AppError("Technician ID is required", 400);
@@ -64,12 +78,20 @@ export const incidentService = {
     return incidentRepository.findAssignedToTechnician(technicianId);
   },
 
-  async updateIncidentStatus(id, status) {
+    async updateIncidentStatus(id, status, changedBy) {
     if (!allowedStatuses.includes(status)) {
       throw new AppError("Invalid incident status", 400);
     }
 
-    const incident = await incidentRepository.updateStatus(id, status);
+    if (!changedBy) {
+      throw new AppError("User ID is required", 400);
+    }
+
+    const incident = await incidentRepository.updateStatusWithHistory(
+      id,
+      status,
+      changedBy
+    );
 
     if (!incident) {
       throw new AppError("Incident not found", 404);
@@ -77,7 +99,7 @@ export const incidentService = {
 
     return incident;
   },
-  
+
   async updateAssignedIncidentStatus(id, status, technicianId) {
     if (!allowedStatuses.includes(status)) {
       throw new AppError("Invalid incident status", 400);
@@ -87,9 +109,10 @@ export const incidentService = {
       throw new AppError("Technician ID is required", 400);
     }
 
-    const incident = await incidentRepository.updateStatusForTechnician(
+    const incident = await incidentRepository.updateStatusWithHistory(
       id,
       status,
+      technicianId,
       technicianId
     );
 

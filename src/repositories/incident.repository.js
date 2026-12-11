@@ -78,40 +78,114 @@ export const incidentRepository = {
     return result.rows;
   },
 
-  async updateStatus(id, status) {
-    const query = `
-      UPDATE incidents
-      SET
-        status = $1,
-        updated_at = NOW()
-      WHERE id = $2
-      RETURNING *;
-    `;
+  async findHistory(id, user) {
+    // Primero verificamos que el usuario tenga acceso al incidente.
+    const accessResult = await pool.query(
+      `
+        SELECT id
+        FROM incidents
+        WHERE
+          id = $1
+          AND (
+            $2 = 'admin'
+            OR created_by = $3
+            OR assigned_to = $3
+          );
+      `,
+      [id, user.role, user.id]
+    );
 
-    const result = await pool.query(query, [status, id]);
+    if (!accessResult.rows[0]) {
+      return null;
+    }
 
-    return result.rows[0] || null;
+    // Si tiene acceso, recuperamos el historial completo.
+    const historyResult = await pool.query(
+      `
+        SELECT
+          ih.id,
+          ih.incident_id,
+          ih.changed_by,
+          u.name AS changed_by_name,
+          ih.old_status,
+          ih.new_status,
+          ih.changed_at
+        FROM incident_history ih
+        INNER JOIN users u ON u.id = ih.changed_by
+        WHERE ih.incident_id = $1
+        ORDER BY ih.changed_at ASC, ih.id ASC;
+      `,
+      [id]
+    );
+
+    return historyResult.rows;
   },
 
-  async updateStatusForTechnician(id, status, technicianId) {
-    const query = `
-      UPDATE incidents
-      SET
-        status = $1,
-        updated_at = NOW()
-      WHERE
-        id = $2
-        AND assigned_to = $3
-      RETURNING *;
-    `;
+  async updateStatusWithHistory(id, status, changedBy, technicianId = null) {
+    const client = await pool.connect();
 
-    const result = await pool.query(query, [
-      status,
-      id,
-      technicianId
-    ]);
+    try {
+      await client.query("BEGIN");
 
-    return result.rows[0] || null;
+      const incidentResult = await client.query(
+        `
+          SELECT *
+          FROM incidents
+          WHERE
+            id = $1
+            AND ($2::BIGINT IS NULL OR assigned_to = $2)
+          FOR UPDATE;
+        `,
+        [id, technicianId]
+      );
+
+      const incident = incidentResult.rows[0];
+
+      if (!incident) {
+        await client.query("ROLLBACK");
+        return null;
+      }
+
+      const oldStatus = incident.status;
+
+      const updateResult = await client.query(
+        `
+          UPDATE incidents
+          SET
+            status = $1,
+            updated_at = NOW()
+          WHERE id = $2
+          RETURNING *;
+        `,
+        [status, id]
+      );
+
+      const updatedIncident = updateResult.rows[0];
+
+      if (oldStatus !== status) {
+        await client.query(
+          `
+            INSERT INTO incident_history (
+              incident_id,
+              changed_by,
+              old_status,
+              new_status
+            )
+            VALUES ($1, $2, $3, $4);
+          `,
+          [id, changedBy, oldStatus, status]
+        );
+      }
+
+      await client.query("COMMIT");
+
+      return updatedIncident;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   async updatePriority(id, priority) {

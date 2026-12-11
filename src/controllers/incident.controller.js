@@ -90,6 +90,29 @@ export const incidentController = {
     }
   },
 
+  async findHistory(req, res, next) {
+    try {
+      const { id } = req.params;
+
+      if (!/^[1-9]\d*$/.test(id)) {
+        throw new AppError("Invalid incident ID", 400);
+      }
+
+      const history = await incidentService.getIncidentHistory(
+        id,
+        req.user
+      );
+
+      return res.status(200).json({
+        success: true,
+        total: history.length,
+        data: history
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async updateStatus(req, res, next) {
     try {
       const { id } = req.params;
@@ -104,7 +127,8 @@ export const incidentController = {
       if (req.user.role === "admin") {
         incident = await incidentService.updateIncidentStatus(
           id,
-          status
+          status,
+          req.user.id
         );
       } else if (req.user.role === "technician") {
         incident = await incidentService.updateAssignedIncidentStatus(

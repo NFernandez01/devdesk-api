@@ -18,92 +18,96 @@ let createdIncidentId;
 let secondTechnicianId;
 let technicianToken;
 let secondTechnicianToken;
+let temporaryUserIds = [];
+let adminId;
 
 before(async () => {
-  // 1. Buscamos el primer usuario normal.
-  const result = await pool.query(
-    "SELECT id, role FROM users WHERE role = 'user' ORDER BY id LIMIT 1"
+  const uniqueSuffix = Date.now();
+
+  // Creamos usuarios temporales para las pruebas.
+  async function createTestUser(name, role, emailPrefix) {
+    const result = await pool.query(
+      `
+        INSERT INTO users (name, email, password_hash, role)
+        VALUES ($1, $2, $3, $4)
+        RETURNING id, role;
+      `,
+      [
+        name,
+        `${emailPrefix}-${uniqueSuffix}@devdesk.local`,
+        "integration-test-hash",
+        role
+      ]
+    );
+
+    temporaryUserIds.push(result.rows[0].id);
+
+    return result.rows[0];
+  }
+
+  // Usuario normal 1.
+  const firstUser = await createTestUser(
+    "Integration Test User",
+    "user",
+    "user"
   );
 
-  assert.ok(
-    result.rows.length > 0,
-    "There must be at least one regular user"
-  );
+  userId = firstUser.id;
 
-  userId = result.rows[0].id;
-
-  // Generamos el JWT del primer usuario.
   authToken = jwt.sign(
     {
       sub: String(userId),
-      role: result.rows[0].role
+      role: firstUser.role
     },
     process.env.JWT_SECRET,
     { expiresIn: "5m" }
   );
 
-  // 2. Buscamos un segundo usuario normal.
-  const secondUser = await pool.query(
-    "SELECT id, role FROM users WHERE role = 'user' AND id != $1 ORDER BY id LIMIT 1",
-    [userId]
+  // Usuario normal 2.
+  const secondUser = await createTestUser(
+    "Second Integration Test User",
+    "user",
+    "second-user"
   );
 
-  assert.ok(
-    secondUser.rows.length > 0,
-    "There must be at least two regular users"
-  );
+  secondUserId = secondUser.id;
 
-  secondUserId = secondUser.rows[0].id;
-
-  // Generamos el JWT del segundo usuario.
   secondAuthToken = jwt.sign(
     {
       sub: String(secondUserId),
-      role: secondUser.rows[0].role
+      role: secondUser.role
     },
     process.env.JWT_SECRET,
     { expiresIn: "5m" }
   );
 
-  // 3. Buscamos un administrador.
-  const adminResult = await pool.query(
-    "SELECT id, role FROM users WHERE role = 'admin' ORDER BY id LIMIT 1"
+  // Administrador temporal.
+  const admin = await createTestUser(
+    "Integration Test Admin",
+    "admin",
+    "admin"
   );
 
-  assert.ok(
-    adminResult.rows.length > 0,
-    "There must be at least one administrator"
-  );
+  adminId = admin.id;
 
-  // Generamos el JWT del administrador.
   adminToken = jwt.sign(
     {
-      sub: String(adminResult.rows[0].id),
-      role: adminResult.rows[0].role
+      sub: String(admin.id),
+      role: admin.role
     },
     process.env.JWT_SECRET,
     { expiresIn: "5m" }
   );
 
-  // 4. Creamos un técnico temporal para las pruebas.
-  const uniqueSuffix = Date.now();
-
-  const technicianResult = await pool.query(
-    `
-      INSERT INTO users (name, email, password_hash, role)
-      VALUES ($1, $2, $3, 'technician')
-      RETURNING id;
-    `,
-    [
-      "Integration Test Technician",
-      `technician-${uniqueSuffix}@devdesk.local`,
-      "integration-test-hash"
-    ]
+  // Técnico temporal 1.
+  const technicianResult = await createTestUser(
+    "Integration Test Technician",
+    "technician",
+    "technician"
   );
 
-  technicianId = technicianResult.rows[0].id;
+  technicianId = technicianResult.id;
 
-  // Generamos el JWT del primer técnico.
   technicianToken = jwt.sign(
     {
       sub: String(technicianId),
@@ -113,21 +117,14 @@ before(async () => {
     { expiresIn: "5m" }
   );
 
-  // Creamos un segundo técnico para comprobar el aislamiento.
-  const secondTechnicianResult = await pool.query(
-    `
-      INSERT INTO users (name, email, password_hash, role)
-      VALUES ($1, $2, $3, 'technician')
-      RETURNING id;
-    `,
-    [
-      "Second Integration Test Technician",
-      `technician-second-${uniqueSuffix}@devdesk.local`,
-      "integration-test-hash"
-    ]
+  // Técnico temporal 2.
+  const secondTechnicianResult = await createTestUser(
+    "Second Integration Test Technician",
+    "technician",
+    "technician-second"
   );
 
-  secondTechnicianId = secondTechnicianResult.rows[0].id;
+  secondTechnicianId = secondTechnicianResult.id;
 
   secondTechnicianToken = jwt.sign(
     {
@@ -138,7 +135,7 @@ before(async () => {
     { expiresIn: "5m" }
   );
 
-  // 4. Iniciamos Express en un puerto disponible.
+  // Iniciamos Express en un puerto disponible.
   server = app.listen(0);
 
   await new Promise((resolve) => {
@@ -149,6 +146,8 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${address.port}`;
 });
 
+
+
 after(async () => {
   // Eliminamos el incidente creado durante el test.
   if (createdIncidentId) {
@@ -158,18 +157,11 @@ after(async () => {
     );
   }
 
-  // Eliminamos el técnico temporal.
-  if (technicianId) {
+  // Eliminamos todos los usuarios temporales.
+  if (temporaryUserIds.length > 0) {
     await pool.query(
-      "DELETE FROM users WHERE id = $1",
-      [technicianId]
-    );
-  }
- 
-  if (secondTechnicianId) {
-    await pool.query(
-      "DELETE FROM users WHERE id = $1",
-      [secondTechnicianId]
+      "DELETE FROM users WHERE id = ANY($1::BIGINT[])",
+      [temporaryUserIds]
     );
   }
 
@@ -186,6 +178,7 @@ after(async () => {
   // Cerramos el pool de PostgreSQL.
   await pool.end();
 });
+
 
 test("Incidents API integration", async () => {
   // 1. Verificar health check.
@@ -358,6 +351,26 @@ test("Incidents API integration", async () => {
   const updatedStatusData = await updateStatusResponse.json();
 
   assert.equal(updatedStatusData.data.status, "in_progress");
+
+  // Verificar que el cambio del administrador quedó registrado.
+  const adminHistoryResult = await pool.query(
+    `
+      SELECT incident_id, changed_by, old_status, new_status
+      FROM incident_history
+      WHERE incident_id = $1
+      ORDER BY changed_at ASC, id ASC;
+    `,
+    [createdIncidentId]
+  );
+
+  assert.equal(adminHistoryResult.rowCount, 1);
+
+  const adminHistory = adminHistoryResult.rows[0];
+
+  assert.equal(String(adminHistory.incident_id), String(createdIncidentId));
+  assert.equal(String(adminHistory.changed_by), String(adminId));
+  assert.equal(adminHistory.old_status, "open");
+  assert.equal(adminHistory.new_status, "in_progress");
 
   // 11. El administrador puede cambiar la prioridad.
   const updatePriorityResponse = await fetch(
@@ -617,6 +630,25 @@ test("Incidents API integration", async () => {
   assert.equal(technicianUpdateData.data.status, "resolved");
   assert.equal(technicianUpdateData.data.assigned_to, technicianId);
 
+  // Verificar que el cambio del técnico quedó registrado.
+  const technicianHistoryResult = await pool.query(
+    `
+      SELECT changed_by, old_status, new_status
+      FROM incident_history
+      WHERE incident_id = $1
+      ORDER BY changed_at ASC, id ASC;
+    `,
+    [createdIncidentId]
+  );
+
+  assert.equal(technicianHistoryResult.rowCount, 2);
+
+  const technicianHistory = technicianHistoryResult.rows[1];
+
+  assert.equal(String(technicianHistory.changed_by), String(technicianId));
+  assert.equal(technicianHistory.old_status, "in_progress");
+  assert.equal(technicianHistory.new_status, "resolved");
+
   // 28. Un segundo técnico no puede modificar el incidente ajeno.
   // Aunque intente enviar el ID del técnico propietario, no debe funcionar.
   const secondTechnicianUpdateResponse = await fetch(
@@ -635,6 +667,18 @@ test("Incidents API integration", async () => {
   );
 
   assert.equal(secondTechnicianUpdateResponse.status, 404);
+
+  // Un técnico no asignado no debe generar registros de auditoría.
+  const unauthorizedHistoryResult = await pool.query(
+    `
+      SELECT COUNT(*)::int AS total
+      FROM incident_history
+      WHERE incident_id = $1;
+    `,
+    [createdIncidentId]
+  );
+
+  assert.equal(Number(unauthorizedHistoryResult.rows[0].total), 2);
 
   // 29. El técnico no puede enviar un estado inválido.
   const technicianInvalidStatusResponse = await fetch(
@@ -688,6 +732,148 @@ test("Incidents API integration", async () => {
   await adminUpdateAfterAssignmentResponse.json();
 
   assert.equal(adminUpdateAfterAssignmentData.data.status, "closed");
+
+  // Verificar el último cambio realizado por el administrador.
+  const finalHistoryResult = await pool.query(
+    `
+      SELECT changed_by, old_status, new_status
+      FROM incident_history
+      WHERE incident_id = $1
+      ORDER BY changed_at ASC, id ASC;
+    `,
+    [createdIncidentId]
+  );
+
+  assert.equal(finalHistoryResult.rowCount, 3);
+
+  const finalHistory = finalHistoryResult.rows[2];
+
+  assert.equal(String(finalHistory.changed_by), String(adminId));
+  assert.equal(finalHistory.old_status, "resolved");
+  assert.equal(finalHistory.new_status, "closed");
+
+  // Repetir el mismo estado no debe crear otra entrada de auditoría.
+  const repeatedStatusResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/status`,
+    {
+      method: "PATCH",
+      headers: adminHeaders,
+      body: JSON.stringify({ status: "closed" })
+    }
+  );
+
+  assert.equal(repeatedStatusResponse.status, 200);
+
+  const repeatedHistoryResult = await pool.query(
+    `
+      SELECT COUNT(*)::int AS total
+      FROM incident_history
+      WHERE incident_id = $1;
+    `,
+    [createdIncidentId]
+  );
+
+  assert.equal(Number(repeatedHistoryResult.rows[0].total), 3);
+
+    // 33. El administrador puede consultar el historial.
+  const adminHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/history`,
+    { headers: adminHeaders }
+  );
+
+  assert.equal(adminHistoryResponse.status, 200);
+
+  const adminHistoryData = await adminHistoryResponse.json();
+
+  assert.equal(adminHistoryData.success, true);
+  assert.equal(adminHistoryData.total, 3);
+  assert.equal(adminHistoryData.data.length, 3);
+
+  // 34. El creador puede consultar el historial.
+  const userHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/history`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(userHistoryResponse.status, 200);
+
+  const userHistoryData = await userHistoryResponse.json();
+
+  assert.equal(userHistoryData.total, 3);
+
+  // 35. El técnico asignado puede consultar el historial.
+  const technicianHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/history`,
+    { headers: technicianHeaders }
+  );
+
+  assert.equal(technicianHistoryResponse.status, 200);
+
+  const technicianHistoryData = await technicianHistoryResponse.json();
+
+  assert.equal(technicianHistoryData.total, 3);
+
+  // 36. Un usuario ajeno no puede consultar el historial.
+  const unauthorizedHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/history`,
+    { headers: secondUserHeaders }
+  );
+
+  assert.equal(unauthorizedHistoryResponse.status, 404);
+
+  // 37. Un técnico no asignado tampoco puede consultar el historial.
+  const unauthorizedTechnicianHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${createdIncidentId}/history`,
+    { headers: secondTechnicianHeaders }
+  );
+
+  assert.equal(unauthorizedTechnicianHistoryResponse.status, 404);
+
+  // 38. Un incidente inexistente debe devolver 404 al consultar su historial.
+  const nonexistentHistoryResponse = await fetch(
+    `${baseUrl}/incidents/999999999/history`,
+    { headers: adminHeaders }
+  );
+
+  assert.equal(nonexistentHistoryResponse.status, 404);
+
+  // 39. Un incidente sin cambios de estado debe devolver un historial vacío.
+  const noHistoryIncidentResponse = await fetch(`${baseUrl}/incidents`, {
+    method: "POST",
+    headers: {
+      ...authHeaders,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      title: "Incident without history",
+      description: "Testing an incident without status changes",
+      priority: "low"
+    })
+  });
+
+  assert.equal(noHistoryIncidentResponse.status, 201);
+
+  const noHistoryIncidentData = await noHistoryIncidentResponse.json();
+  const noHistoryIncidentId = noHistoryIncidentData.data.id;
+
+  const emptyHistoryResponse = await fetch(
+    `${baseUrl}/incidents/${noHistoryIncidentId}/history`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(emptyHistoryResponse.status, 200);
+
+  const emptyHistoryData = await emptyHistoryResponse.json();
+
+  assert.equal(emptyHistoryData.success, true);
+  assert.equal(emptyHistoryData.total, 0);
+  assert.deepEqual(emptyHistoryData.data, []);
+
+  // Limpiamos el incidente de prueba.
+  await pool.query(
+    "DELETE FROM incidents WHERE id = $1",
+    [noHistoryIncidentId]
+  );
 
   // 8. Verificar un ID inexistente.
   const missingResponse = await fetch(
