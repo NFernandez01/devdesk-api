@@ -15,7 +15,8 @@
                                          "cloudformation:DescribeStackResource",
                                          "cloudformation:ListStackResources",
                                          "cloudformation:ListChangeSets",
-                                         "cloudformation:GetTemplate"
+                                         "cloudformation:GetTemplate",
+                                         "cloudformation:GetTemplateSummary"
                                      ],
                           "Resource":  "arn:aws:cloudformation:us-east-2:970085859917:stack/devdesk-api/*"
                       },
