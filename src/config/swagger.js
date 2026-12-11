@@ -1,0 +1,285 @@
+
+import "dotenv/config";
+import swaggerJsdoc from "swagger-jsdoc";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const configDirectory = path.dirname(fileURLToPath(import.meta.url));
+
+const options = {
+  definition: {
+    openapi: "3.0.3",
+
+    info: {
+      title: "DevDesk API",
+      version: "1.0.0apisapis",
+      description: `
+REST API for IT support and incident management.
+
+Features:
+- JWT authentication
+- Role-based authorization
+- Incident management
+- Technician assignment
+- Incident status history
+- Pagination, filtering and search
+      `
+    },
+
+    servers: [
+      {
+        url: process.env.API_BASE_URL || "http://localhost:3000",
+        description: "Development server"
+      }
+    ],
+
+    tags: [
+      {
+        name: "Health",
+        description: "API health checks"
+      },
+      {
+        name: "Authentication",
+        description: "User registration and authentication"
+      },
+      {
+        name: "Incidents",
+        description: "Incident management operations"
+      }
+    ],
+
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description: "Enter your JWT access token."
+        }
+      },
+
+      schemas: {
+        User: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+              example: "1"
+            },
+            name: {
+              type: "string",
+              example: "John Doe"
+            },
+            email: {
+              type: "string",
+              format: "email",
+              example: "john@example.com"
+            },
+            role: {
+              type: "string",
+              enum: ["user", "admin", "technician"],
+              example: "user"
+            }
+          }
+        },
+
+        Incident: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+              example: "15"
+            },
+            title: {
+              type: "string",
+              example: "Unable to connect to VPN"
+            },
+            description: {
+              type: "string",
+              example: "The VPN connection fails when accessing the company network."
+            },
+            status: {
+              type: "string",
+              enum: ["open", "in_progress", "resolved", "closed"],
+              example: "open"
+            },
+            priority: {
+              type: "string",
+              enum: ["low", "medium", "high", "critical"],
+              example: "high"
+            },
+            created_by: {
+              type: "string",
+              example: "1"
+            },
+            assigned_to: {
+              type: "string",
+              nullable: true,
+              example: "3"
+            },
+            created_at: {
+              type: "string",
+              format: "date-time"
+            },
+            updated_at: {
+              type: "string",
+              format: "date-time"
+            }
+          }
+        },
+
+        IncidentHistory: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+              example: "8"
+            },
+            incident_id: {
+              type: "string",
+              example: "15"
+            },
+            changed_by: {
+              type: "string",
+              example: "3"
+            },
+            changed_by_name: {
+              type: "string",
+              example: "Jane Technician"
+            },
+            old_status: {
+              type: "string",
+              enum: ["open", "in_progress", "resolved", "closed"]
+            },
+            new_status: {
+              type: "string",
+              enum: ["open", "in_progress", "resolved", "closed"]
+            },
+            changed_at: {
+              type: "string",
+              format: "date-time"
+            }
+          }
+        },
+
+        Pagination: {
+          type: "object",
+          properties: {
+            page: {
+              type: "integer",
+              example: 1
+            },
+            limit: {
+              type: "integer",
+              example: 10
+            },
+            totalItems: {
+              type: "integer",
+              example: 25
+            },
+            totalPages: {
+              type: "integer",
+              example: 3
+            },
+            hasNextPage: {
+              type: "boolean",
+              example: true
+            },
+            hasPreviousPage: {
+              type: "boolean",
+              example: false
+            }
+          }
+        },
+
+        ErrorResponse: {
+          type: "object",
+          properties: {
+            success: {
+              type: "boolean",
+              example: false
+            },
+            message: {
+              type: "string",
+              example: "Invalid request"
+            }
+          }
+        },
+
+        AuthRequest: {
+          type: "object",
+          required: ["email", "password"],
+          properties: {
+            email: {
+              type: "string",
+              format: "email",
+              example: "john@example.com"
+            },
+            password: {
+              type: "string",
+              minLength: 12,
+              example: "SecurePassword123"
+            }
+          }
+        },
+
+        RegisterRequest: {
+          type: "object",
+          required: ["name", "email", "password"],
+          properties: {
+            name: {
+              type: "string",
+              maxLength: 100,
+              example: "John Doe"
+            },
+            email: {
+              type: "string",
+              format: "email",
+              maxLength: 150,
+              example: "john@example.com"
+            },
+            password: {
+              type: "string",
+              minLength: 12,
+              example: "SecurePassword123"
+            }
+          }
+        },
+
+        AuthResponse: {
+          type: "object",
+          properties: {
+            success: {
+              type: "boolean",
+              example: true
+            },
+            message: {
+              type: "string",
+              example: "Login successful"
+            },
+            data: {
+              type: "object",
+              properties: {
+                user: {
+                  $ref: "#/components/schemas/User"
+                },
+                token: {
+                  type: "string",
+                  description: "JWT access token"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+    apis: [
+        path.resolve(configDirectory, "../app.js").replace(/\\/g, "/"),
+        path.resolve(configDirectory, "../routes/*.js").replace(/\\/g, "/")
+    ]
+};
+
+const swaggerSpec = swaggerJsdoc(options);
+
+export default swaggerSpec;
