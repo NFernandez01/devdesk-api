@@ -1,0 +1,14 @@
+version = 0.1
+
+[devdesk.deploy.parameters]
+stack_name = "devdesk-api"
+resolve_s3 = true
+s3_prefix = "devdesk-api"
+region = "us-east-2"
+profile = "devdesk"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+image_repositories = []
+
+[devdesk.global.parameters]
+region = "us-east-2"

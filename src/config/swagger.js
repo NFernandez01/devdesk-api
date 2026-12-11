@@ -12,7 +12,7 @@ const options = {
 
     info: {
       title: "DevDesk API",
-      version: "1.0.0apisapis",
+      version: "1.0.0",
       description: `
 REST API for IT support and incident management.
 
@@ -30,6 +30,10 @@ Features:
       {
         url: process.env.API_BASE_URL || "http://localhost:3000",
         description: "Development server"
+      },
+      {
+        url: "https://941177b597.execute-api.us-east-2.amazonaws.com",
+        description: "Production server (AWS)"
       }
     ],
 
