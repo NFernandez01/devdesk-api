@@ -1,0 +1,59 @@
+﻿AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: DevDesk API - Serverless deployment on AWS
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures:
+      - x86_64
+    MemorySize: 512
+    Timeout: 15
+    Environment:
+      Variables:
+        NODE_ENV: production
+        DATABASE_URL_PARAMETER: /devdesk/prod/database-url
+        JWT_SECRET_PARAMETER: /devdesk/prod/jwt-secret
+        JWT_EXPIRES_IN: 1h
+
+Resources:
+  DevDeskHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      Description: DevDesk REST API
+
+  DevDeskFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: devdesk-api
+      Description: DevDesk Express API running on AWS Lambda
+      CodeUri: .
+      Handler: src/lambda.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/devdesk/prod/database-url
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/devdesk/prod/jwt-secret
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DevDeskHttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref DevDeskHttpApi
+            Path: /
+            Method: ANY
+
+Outputs:
+  ApiUrl:
+    Description: DevDesk API Gateway URL
+    Value: !Sub https://${DevDeskHttpApi}.execute-api.${AWS::Region}.amazonaws.com

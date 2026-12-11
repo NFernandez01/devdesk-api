@@ -1,7 +1,7 @@
 
-import "dotenv/config";
 import jwt from "jsonwebtoken";
 
+import { jwtSecret } from "../config/secrets.js";
 import { AppError } from "../utils/app-error.js";
 
 export function authenticateToken(req, res, next) {
@@ -18,13 +18,11 @@ export function authenticateToken(req, res, next) {
   }
 
   try {
-    const secret = process.env.JWT_SECRET;
-
-    if (!secret) {
+    if (!jwtSecret) {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    const payload = jwt.verify(token, secret);
+    const payload = jwt.verify(token, jwtSecret);
 
     req.user = {
       id: payload.sub,
