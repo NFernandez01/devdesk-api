@@ -39,7 +39,74 @@ export const incidentService = {
   },
 
   async getAllIncidents(filters = {}) {
-    return incidentRepository.findAll(filters);
+    const parsePositiveInteger = (value, defaultValue) => {
+      if (value === undefined) {
+        return defaultValue;
+      }
+
+      if (typeof value === "number") {
+        return value;
+      }
+
+      if (
+        typeof value !== "string" ||
+        !/^[1-9]\d*$/.test(value)
+      ) {
+        return NaN;
+      }
+
+      return Number(value);
+    };
+
+    const page = parsePositiveInteger(filters.page, 1);
+    const limit = parsePositiveInteger(filters.limit, 10);
+
+    if (!Number.isSafeInteger(page) || page < 1) {
+      throw new AppError("Page must be a positive integer", 400);
+    }
+
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new AppError("Limit must be between 1 and 100", 400);
+    }
+
+    if (
+      filters.status !== undefined &&
+      !allowedStatuses.includes(filters.status)
+    ) {
+      throw new AppError("Invalid incident status filter", 400);
+    }
+
+    if (
+      filters.priority !== undefined &&
+      !allowedPriorities.includes(filters.priority)
+    ) {
+      throw new AppError("Invalid incident priority filter", 400);
+    }
+
+    const search = typeof filters.search === "string"
+      ? filters.search.trim()
+      : "";
+
+    const result = await incidentRepository.findAll({
+      ...filters,
+      page,
+      limit,
+      search
+    });
+
+    const totalPages = Math.ceil(result.total / limit);
+
+    return {
+      data: result.data,
+      pagination: {
+        page,
+        limit,
+        totalItems: result.total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1
+      }
+    };
   },
 
   async getIncidentById(id, filters = {}) {
@@ -78,7 +145,7 @@ export const incidentService = {
     return incidentRepository.findAssignedToTechnician(technicianId);
   },
 
-    async updateIncidentStatus(id, status, changedBy) {
+  async updateIncidentStatus(id, status, changedBy) {
     if (!allowedStatuses.includes(status)) {
       throw new AppError("Invalid incident status", 400);
     }

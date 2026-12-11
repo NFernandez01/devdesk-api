@@ -27,23 +27,73 @@ export const incidentRepository = {
   },
 
   async findAll(filters = {}) {
-    let query = `
-      SELECT *
-      FROM incidents
-    `;
-
+    const conditions = [];
     const values = [];
 
+    // Restricción de acceso: incidentes creados por el usuario.
     if (filters.createdBy) {
-      query += " WHERE created_by = $1";
       values.push(filters.createdBy);
+      conditions.push(`created_by = $${values.length}`);
     }
 
-    query += " ORDER BY created_at DESC";
+    // Filtro por estado.
+    if (filters.status) {
+      values.push(filters.status);
+      conditions.push(`status = $${values.length}`);
+    }
 
-    const result = await pool.query(query, values);
+    // Filtro por prioridad.
+    if (filters.priority) {
+      values.push(filters.priority);
+      conditions.push(`priority = $${values.length}`);
+    }
 
-    return result.rows;
+    // Búsqueda parcial en título y descripción.
+    if (filters.search) {
+      values.push(`%${filters.search}%`);
+      conditions.push(
+        `(title ILIKE $${values.length} OR description ILIKE $${values.length})`
+      );
+    }
+
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    // Total de incidentes que coinciden con los filtros.
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM incidents
+      ${whereClause};
+    `;
+
+    const countResult = await pool.query(countQuery, values);
+    const total = Number(countResult.rows[0].total);
+
+    // Paginación.
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 10;
+    const offset = (page - 1) * limit;
+
+    const paginationValues = [...values, limit, offset];
+
+    const dataQuery = `
+      SELECT *
+      FROM incidents
+      ${whereClause}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length + 1}
+      OFFSET $${values.length + 2};
+    `;
+
+    const dataResult = await pool.query(dataQuery, paginationValues);
+
+    return {
+      data: dataResult.rows,
+      total,
+      page,
+      limit
+    };
   },
 
   async findById(id, filters = {}) {

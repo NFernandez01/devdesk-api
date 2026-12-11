@@ -1,4 +1,3 @@
-
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
@@ -15,6 +14,7 @@ let secondAuthToken;
 let adminToken;
 let technicianId;
 let createdIncidentId;
+let secondCreatedIncidentId;
 let secondTechnicianId;
 let technicianToken;
 let secondTechnicianToken;
@@ -146,14 +146,17 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${address.port}`;
 });
 
-
-
 after(async () => {
-  // Eliminamos el incidente creado durante el test.
-  if (createdIncidentId) {
+  // Eliminamos los incidentes creados durante el test.
+  const incidentIds = [
+    createdIncidentId,
+    secondCreatedIncidentId
+  ].filter(Boolean);
+
+  if (incidentIds.length > 0) {
     await pool.query(
-      "DELETE FROM incidents WHERE id = $1",
-      [createdIncidentId]
+      "DELETE FROM incidents WHERE id = ANY($1::BIGINT[])",
+      [incidentIds]
     );
   }
 
@@ -179,7 +182,6 @@ after(async () => {
   await pool.end();
 });
 
-
 test("Incidents API integration", async () => {
   // 1. Verificar health check.
   const healthResponse = await fetch(`${baseUrl}/health`);
@@ -196,17 +198,19 @@ test("Incidents API integration", async () => {
   const secondUserHeaders = {
     Authorization: `Bearer ${secondAuthToken}`
   };
-  
+
   // Headers del administrador.
   const adminHeaders = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${adminToken}`
   };
 
+  // Headers del primer técnico.
   const technicianHeaders = {
     Authorization: `Bearer ${technicianToken}`
   };
 
+  // Headers del segundo técnico.
   const secondTechnicianHeaders = {
     Authorization: `Bearer ${secondTechnicianToken}`
   };
@@ -301,15 +305,184 @@ test("Incidents API integration", async () => {
     )
   );
 
+  // 8. Crear un segundo incidente para probar la paginación.
+  const secondCreateResponse = await fetch(`${baseUrl}/incidents`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({
+      title: "Second pagination test incident",
+      description: "Created to test pagination",
+      priority: "low"
+    })
+  });
 
-  // 8. El usuario normal NO puede cambiar el estado.
+  assert.equal(secondCreateResponse.status, 201);
+
+  const secondCreatedData = await secondCreateResponse.json();
+
+  secondCreatedIncidentId = secondCreatedData.data.id;
+
+  // 9. La primera página debe devolver un incidente.
+  const firstPageResponse = await fetch(
+    `${baseUrl}/incidents?page=1&limit=1`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(firstPageResponse.status, 200);
+
+  const firstPageData = await firstPageResponse.json();
+
+  assert.equal(firstPageData.data.length, 1);
+  assert.equal(firstPageData.pagination.page, 1);
+  assert.equal(firstPageData.pagination.limit, 1);
+  assert.equal(firstPageData.pagination.totalItems, 2);
+  assert.equal(firstPageData.pagination.totalPages, 2);
+  assert.equal(firstPageData.pagination.hasNextPage, true);
+  assert.equal(firstPageData.pagination.hasPreviousPage, false);
+
+  // 10. La segunda página debe devolver el otro incidente.
+  const secondPageResponse = await fetch(
+    `${baseUrl}/incidents?page=2&limit=1`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(secondPageResponse.status, 200);
+
+  const secondPageData = await secondPageResponse.json();
+
+  assert.equal(secondPageData.data.length, 1);
+  assert.equal(secondPageData.pagination.page, 2);
+  assert.equal(secondPageData.pagination.totalItems, 2);
+  assert.equal(secondPageData.pagination.totalPages, 2);
+  assert.equal(secondPageData.pagination.hasNextPage, false);
+  assert.equal(secondPageData.pagination.hasPreviousPage, true);
+
+  // Verificar que ambas páginas contienen incidentes diferentes.
+  assert.notEqual(
+    firstPageData.data[0].id,
+    secondPageData.data[0].id
+  );
+
+  // 11. Filtrar incidentes por estado.
+  const statusFilterResponse = await fetch(
+    `${baseUrl}/incidents?status=open`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(statusFilterResponse.status, 200);
+
+  const statusFilterData = await statusFilterResponse.json();
+
+  assert.equal(statusFilterData.data.length, 2);
+
+  assert.ok(
+    statusFilterData.data.every(
+      (incident) => incident.status === "open"
+    )
+  );
+
+  // 12. Filtrar incidentes por prioridad.
+  const priorityFilterResponse = await fetch(
+    `${baseUrl}/incidents?priority=high`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(priorityFilterResponse.status, 200);
+
+  const priorityFilterData = await priorityFilterResponse.json();
+
+  assert.equal(priorityFilterData.data.length, 1);
+  assert.equal(priorityFilterData.data[0].priority, "high");
+
+  // 13. Buscar incidentes por título o descripción.
+  const searchResponse = await fetch(
+    `${baseUrl}/incidents?search=automated`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(searchResponse.status, 200);
+
+  const searchData = await searchResponse.json();
+
+  assert.equal(searchData.data.length, 1);
+  assert.equal(searchData.data[0].id, createdIncidentId);
+
+  // 14. Combinar filtros.
+  const combinedFiltersResponse = await fetch(
+    `${baseUrl}/incidents?status=open&priority=high&search=automated`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(combinedFiltersResponse.status, 200);
+
+  const combinedFiltersData = await combinedFiltersResponse.json();
+
+  assert.equal(combinedFiltersData.data.length, 1);
+  assert.equal(combinedFiltersData.data[0].id, createdIncidentId);
+
+  // 15. Los filtros no permiten consultar incidentes de otro usuario.
+  const isolationResponse = await fetch(
+    `${baseUrl}/incidents?search=automated&priority=high`,
+    { headers: secondUserHeaders }
+  );
+
+  assert.equal(isolationResponse.status, 200);
+
+  const isolationData = await isolationResponse.json();
+
+  assert.equal(isolationData.data.length, 0);
+  assert.equal(isolationData.pagination.totalItems, 0);
+
+  // 16. Rechazar parámetros de paginación inválidos.
+  const invalidPageResponse = await fetch(
+    `${baseUrl}/incidents?page=0`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(invalidPageResponse.status, 400);
+
+  const invalidLimitResponse = await fetch(
+    `${baseUrl}/incidents?limit=101`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(invalidLimitResponse.status, 400);
+
+  const decimalPageResponse = await fetch(
+    `${baseUrl}/incidents?page=1.5`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(decimalPageResponse.status, 400);
+
+  const scientificLimitResponse = await fetch(
+    `${baseUrl}/incidents?limit=1e2`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(scientificLimitResponse.status, 400);
+
+  // 17. Rechazar filtros inválidos.
+  const invalidStatusFilterResponse = await fetch(
+    `${baseUrl}/incidents?status=invalid`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(invalidStatusFilterResponse.status, 400);
+
+  const invalidPriorityFilterResponse = await fetch(
+    `${baseUrl}/incidents?priority=urgent`,
+    { headers: authHeaders }
+  );
+
+  assert.equal(invalidPriorityFilterResponse.status, 400);
+
+  // 18. El usuario normal NO puede cambiar el estado.
   const forbiddenStatusResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
       method: "PATCH",
-      headers: {
-        ...authHeaders
-      },
+      headers: authHeaders,
       body: JSON.stringify({
         status: "in_progress"
       })
@@ -318,14 +491,12 @@ test("Incidents API integration", async () => {
 
   assert.equal(forbiddenStatusResponse.status, 403);
 
-  // 9. El usuario normal NO puede cambiar la prioridad.
+  // 19. El usuario normal NO puede cambiar la prioridad.
   const forbiddenPriorityResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/priority`,
     {
       method: "PATCH",
-      headers: {
-        ...authHeaders
-      },
+      headers: authHeaders,
       body: JSON.stringify({
         priority: "critical"
       })
@@ -334,7 +505,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(forbiddenPriorityResponse.status, 403);
 
-  // 10. El administrador puede cambiar el estado.
+  // 20. El administrador puede cambiar el estado.
   const updateStatusResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
@@ -372,7 +543,7 @@ test("Incidents API integration", async () => {
   assert.equal(adminHistory.old_status, "open");
   assert.equal(adminHistory.new_status, "in_progress");
 
-  // 11. El administrador puede cambiar la prioridad.
+  // 21. El administrador puede cambiar la prioridad.
   const updatePriorityResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/priority`,
     {
@@ -390,7 +561,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(updatedPriorityData.data.priority, "critical");
 
-  // 12. No se permite un estado inválido.
+  // 22. No se permite un estado inválido.
   const invalidStatusResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
@@ -404,7 +575,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(invalidStatusResponse.status, 400);
 
-  // 13. No se permite una prioridad inválida.
+  // 23. No se permite una prioridad inválida.
   const invalidPriorityResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/priority`,
     {
@@ -418,7 +589,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(invalidPriorityResponse.status, 400);
 
-  // 14. No se puede actualizar un incidente inexistente.
+  // 24. No se puede actualizar un incidente inexistente.
   const missingUpdateResponse = await fetch(
     `${baseUrl}/incidents/999999999/status`,
     {
@@ -432,8 +603,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(missingUpdateResponse.status, 404);
 
-
-  // 15. Un usuario normal no puede asignar técnicos.
+  // 25. Un usuario normal no puede asignar técnicos.
   const forbiddenAssignResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/assign`,
     {
@@ -447,7 +617,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(forbiddenAssignResponse.status, 403);
 
-  // 16. El administrador debe enviar technicianId.
+  // 26. El administrador debe enviar technicianId.
   const missingTechnicianResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/assign`,
     {
@@ -459,7 +629,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(missingTechnicianResponse.status, 400);
 
-  // 17. No se permite un ID de incidente inválido.
+  // 27. No se permite un ID de incidente inválido.
   const invalidAssignIdResponse = await fetch(
     `${baseUrl}/incidents/abc/assign`,
     {
@@ -473,7 +643,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(invalidAssignIdResponse.status, 400);
 
-  // 18. No se puede asignar un usuario normal como técnico.
+  // 28. No se puede asignar un usuario normal como técnico.
   const regularUserAssignResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/assign`,
     {
@@ -487,7 +657,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(regularUserAssignResponse.status, 400);
 
-  // 19. No se puede asignar un técnico inexistente.
+  // 29. No se puede asignar un técnico inexistente.
   const missingTechnicianIdResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/assign`,
     {
@@ -501,7 +671,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(missingTechnicianIdResponse.status, 404);
 
-  // 20. No se puede asignar un técnico a un incidente inexistente.
+  // 30. No se puede asignar un técnico a un incidente inexistente.
   const missingIncidentAssignResponse = await fetch(
     `${baseUrl}/incidents/999999999/assign`,
     {
@@ -515,7 +685,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(missingIncidentAssignResponse.status, 404);
 
-  // 21. El administrador puede asignar un técnico válido.
+  // 31. El administrador puede asignar un técnico válido.
   const assignResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/assign`,
     {
@@ -541,8 +711,7 @@ test("Incidents API integration", async () => {
     "Technician assigned successfully"
   );
 
-
-  // 22. Un usuario normal no puede consultar incidentes asignados.
+  // 32. Un usuario normal no puede consultar incidentes asignados.
   const userAssignedResponse = await fetch(
     `${baseUrl}/incidents/assigned`,
     { headers: authHeaders }
@@ -550,7 +719,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(userAssignedResponse.status, 403);
 
-  // 23. Un administrador tampoco utiliza el endpoint de técnicos.
+  // 33. Un administrador tampoco utiliza el endpoint de técnicos.
   const adminAssignedResponse = await fetch(
     `${baseUrl}/incidents/assigned`,
     { headers: adminHeaders }
@@ -558,7 +727,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(adminAssignedResponse.status, 403);
 
-  // 24. El técnico puede consultar sus incidentes asignados.
+  // 34. El técnico puede consultar sus incidentes asignados.
   const technicianAssignedResponse = await fetch(
     `${baseUrl}/incidents/assigned`,
     { headers: technicianHeaders }
@@ -576,7 +745,7 @@ test("Incidents API integration", async () => {
     )
   );
 
-  // 25. Un segundo técnico no ve incidentes asignados al primero.
+  // 35. Un segundo técnico no ve incidentes asignados al primero.
   const secondTechnicianResponse = await fetch(
     `${baseUrl}/incidents/assigned`,
     { headers: secondTechnicianHeaders }
@@ -589,7 +758,7 @@ test("Incidents API integration", async () => {
   assert.equal(secondTechnicianData.total, 0);
   assert.deepEqual(secondTechnicianData.data, []);
 
-  // 26. Manipular un parámetro de URL no permite consultar
+  // 36. Manipular un parámetro de URL no permite consultar
   // incidentes asignados a otro técnico.
   const manipulatedResponse = await fetch(
     `${baseUrl}/incidents/assigned?technicianId=${secondTechnicianId}`,
@@ -608,7 +777,7 @@ test("Incidents API integration", async () => {
     )
   );
 
-    // 27. El técnico puede actualizar el estado de su incidente asignado.
+  // 37. El técnico puede actualizar el estado de su incidente asignado.
   const technicianUpdateResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
@@ -649,7 +818,7 @@ test("Incidents API integration", async () => {
   assert.equal(technicianHistory.old_status, "in_progress");
   assert.equal(technicianHistory.new_status, "resolved");
 
-  // 28. Un segundo técnico no puede modificar el incidente ajeno.
+  // 38. Un segundo técnico no puede modificar el incidente ajeno.
   // Aunque intente enviar el ID del técnico propietario, no debe funcionar.
   const secondTechnicianUpdateResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
@@ -680,7 +849,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(Number(unauthorizedHistoryResult.rows[0].total), 2);
 
-  // 29. El técnico no puede enviar un estado inválido.
+  // 39. El técnico no puede enviar un estado inválido.
   const technicianInvalidStatusResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
@@ -697,7 +866,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(technicianInvalidStatusResponse.status, 400);
 
-  // 30. El técnico recibe 404 si el incidente no existe.
+  // 40. El técnico recibe 404 si el incidente no existe.
   const technicianMissingIncidentResponse = await fetch(
     `${baseUrl}/incidents/999999999/status`,
     {
@@ -714,7 +883,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(technicianMissingIncidentResponse.status, 404);
 
-  // 31. El administrador sigue pudiendo actualizar cualquier incidente.
+  // 41. El administrador sigue pudiendo actualizar cualquier incidente.
   const adminUpdateAfterAssignmentResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/status`,
     {
@@ -729,7 +898,7 @@ test("Incidents API integration", async () => {
   assert.equal(adminUpdateAfterAssignmentResponse.status, 200);
 
   const adminUpdateAfterAssignmentData =
-  await adminUpdateAfterAssignmentResponse.json();
+    await adminUpdateAfterAssignmentResponse.json();
 
   assert.equal(adminUpdateAfterAssignmentData.data.status, "closed");
 
@@ -775,7 +944,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(Number(repeatedHistoryResult.rows[0].total), 3);
 
-    // 33. El administrador puede consultar el historial.
+  // 42. El administrador puede consultar el historial.
   const adminHistoryResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/history`,
     { headers: adminHeaders }
@@ -789,7 +958,7 @@ test("Incidents API integration", async () => {
   assert.equal(adminHistoryData.total, 3);
   assert.equal(adminHistoryData.data.length, 3);
 
-  // 34. El creador puede consultar el historial.
+  // 43. El creador puede consultar el historial.
   const userHistoryResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/history`,
     { headers: authHeaders }
@@ -801,7 +970,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(userHistoryData.total, 3);
 
-  // 35. El técnico asignado puede consultar el historial.
+  // 44. El técnico asignado puede consultar el historial.
   const technicianHistoryResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/history`,
     { headers: technicianHeaders }
@@ -813,7 +982,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(technicianHistoryData.total, 3);
 
-  // 36. Un usuario ajeno no puede consultar el historial.
+  // 45. Un usuario ajeno no puede consultar el historial.
   const unauthorizedHistoryResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/history`,
     { headers: secondUserHeaders }
@@ -821,7 +990,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(unauthorizedHistoryResponse.status, 404);
 
-  // 37. Un técnico no asignado tampoco puede consultar el historial.
+  // 46. Un técnico no asignado tampoco puede consultar el historial.
   const unauthorizedTechnicianHistoryResponse = await fetch(
     `${baseUrl}/incidents/${createdIncidentId}/history`,
     { headers: secondTechnicianHeaders }
@@ -829,7 +998,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(unauthorizedTechnicianHistoryResponse.status, 404);
 
-  // 38. Un incidente inexistente debe devolver 404 al consultar su historial.
+  // 47. Un incidente inexistente debe devolver 404 al consultar su historial.
   const nonexistentHistoryResponse = await fetch(
     `${baseUrl}/incidents/999999999/history`,
     { headers: adminHeaders }
@@ -837,7 +1006,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(nonexistentHistoryResponse.status, 404);
 
-  // 39. Un incidente sin cambios de estado debe devolver un historial vacío.
+  // 48. Un incidente sin cambios de estado debe devolver un historial vacío.
   const noHistoryIncidentResponse = await fetch(`${baseUrl}/incidents`, {
     method: "POST",
     headers: {
@@ -875,7 +1044,7 @@ test("Incidents API integration", async () => {
     [noHistoryIncidentId]
   );
 
-  // 8. Verificar un ID inexistente.
+  // 49. Verificar un ID inexistente.
   const missingResponse = await fetch(
     `${baseUrl}/incidents/999999999`,
     { headers: authHeaders }
@@ -883,7 +1052,7 @@ test("Incidents API integration", async () => {
 
   assert.equal(missingResponse.status, 404);
 
-  // 9. Verificar un ID inválido.
+  // 50. Verificar un ID inválido.
   const invalidIdResponse = await fetch(
     `${baseUrl}/incidents/abc`,
     { headers: authHeaders }

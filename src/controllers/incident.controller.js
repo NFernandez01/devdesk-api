@@ -22,17 +22,26 @@ export const incidentController = {
 
   async findAll(req, res, next) {
     try {
-      const filters =
-        req.user.role === "admin"
-          ? {}
-          : { createdBy: req.user.id };
+      const filters = {
+        // Parámetros permitidos de búsqueda.
+        page: req.query.page,
+        limit: req.query.limit,
+        status: req.query.status,
+        priority: req.query.priority,
+        search: req.query.search,
 
-      const incidents = await incidentService.getAllIncidents(filters);
+        // El usuario nunca puede modificar su alcance de acceso.
+        ...(req.user.role === "admin"
+          ? {}
+          : { createdBy: req.user.id })
+      };
+
+      const result = await incidentService.getAllIncidents(filters);
 
       return res.status(200).json({
         success: true,
-        total: incidents.length,
-        data: incidents
+        data: result.data,
+        pagination: result.pagination
       });
     } catch (error) {
       next(error);
