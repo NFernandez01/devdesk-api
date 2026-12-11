@@ -1,0 +1,395 @@
+# DevDesk API
+
+A RESTful API for IT support and incident management, built with Node.js, Express, and PostgreSQL.
+
+DevDesk provides a backend solution for managing IT support incidents, handling user authentication, enforcing role-based access control, assigning technicians, and tracking incident status changes.
+
+## Features
+
+- **JWT Authentication** — User registration and login with JSON Web Tokens.
+- **Role-Based Access Control (RBAC)** — Different permissions for users, administrators, and technicians.
+- **Incident Management** — Create, retrieve, and manage IT support incidents.
+- **Technician Assignment** — Administrators can assign incidents to technicians.
+- **Incident Status History** — Track status changes and identify who performed them.
+- **Pagination** — Paginated incident listing with metadata.
+- **Filtering and Search** — Filter incidents by status and priority, and search by title or description.
+- **API Documentation** — Interactive API documentation with Swagger UI and OpenAPI.
+- **Automated Tests** — Integration tests using Node.js built-in test runner.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Node.js | JavaScript runtime |
+| Express 5 | REST API framework |
+| PostgreSQL 16 | Relational database |
+| Docker Compose | Local database environment |
+| JWT | Authentication |
+| bcrypt | Password hashing |
+| Swagger / OpenAPI | API documentation |
+| Node.js Test Runner | Automated testing |
+
+## Architecture
+
+The project follows a layered architecture to separate responsibilities and improve maintainability.
+
+```text
+Client
+  |
+  v
+Routes
+  |
+  v
+Controllers
+  |
+  v
+Services
+  |
+  v
+Repositories
+  |
+  v
+PostgreSQL
+```
+
+- **Routes:** Define API endpoints and apply authentication middleware.
+- **Controllers:** Handle HTTP requests and responses.
+- **Services:** Contain business logic and validation.
+- **Repositories:** Handle database queries.
+- **Middlewares:** Handle authentication and centralized error responses.
+- **Config:** Contains database and Swagger configuration.
+
+## Project Structure
+
+```text
+devdesk-api/
+├── database/
+│   ├── migrations/
+│   └── schema.sql
+├── src/
+│   ├── config/
+│   │   ├── database.js
+│   │   └── swagger.js
+│   ├── controllers/
+│   │   ├── auth.controller.js
+│   │   └── incident.controller.js
+│   ├── middlewares/
+│   │   ├── auth.middleware.js
+│   │   └── error.middleware.js
+│   ├── repositories/
+│   │   ├── incident.repository.js
+│   │   └── user.repository.js
+│   ├── routes/
+│   │   ├── auth.routes.js
+│   │   └── incident.routes.js
+│   ├── scripts/
+│   │   ├── database-check.js
+│   │   └── set-user-password.js
+│   ├── services/
+│   │   ├── auth.service.js
+│   │   └── incident.service.js
+│   ├── utils/
+│   │   └── app-error.js
+│   ├── app.js
+│   └── server.js
+├── tests/
+│   └── incidents.test.js
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── package.json
+└── README.md
+```
+
+## Prerequisites
+
+Make sure you have installed:
+
+- [Node.js](https://nodejs.org/) (20 or newer recommended).
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+- Git.
+
+## Installation and Setup
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/NFernandez01/devdesk-api.git
+cd devdesk-api
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure environment variables
+
+Create your local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Update `.env` with your local configuration:
+
+```env
+DB_HOST=localhost
+
+POSTGRES_DB=devdesk
+POSTGRES_USER=devdesk
+POSTGRES_PASSWORD=change_me
+POSTGRES_PORT=5432
+
+JWT_SECRET=change_me_with_a_secure_random_secret
+JWT_EXPIRES_IN=1h
+```
+
+Use a strong, randomly generated JWT secret for your local environment. Never commit your `.env` file or expose production credentials.
+
+### 4. Start PostgreSQL with Docker Compose
+
+```bash
+docker compose up -d database
+```
+
+Check that the database container is running:
+
+```bash
+docker compose ps
+```
+
+### 5. Initialize the database
+
+For a fresh database, execute the complete schema:
+
+```powershell
+Get-Content .\database\schema.sql -Raw |
+  docker exec -i devdesk-database psql -U devdesk -d devdesk
+```
+
+This creates the users, incidents, and incident history tables, including their constraints and indexes.
+
+> Run the schema initialization only when creating a fresh database. Do not execute it again over an existing schema.
+
+### 6. Start the API
+
+Development mode:
+
+```bash
+npm run dev
+```
+
+Production-style local start:
+
+```bash
+npm start
+```
+
+The API runs on:
+
+```text
+http://localhost:3000
+```
+
+## API Documentation
+
+Swagger UI provides interactive documentation for the API.
+
+Open:
+
+[http://localhost:3000/api-docs/](http://localhost:3000/api-docs/)
+
+OpenAPI specification:
+
+[http://localhost:3000/api-docs.json](http://localhost:3000/api-docs.json)
+
+You can use the **Authorize** button in Swagger UI to provide a JWT access token when testing protected endpoints.
+
+## API Endpoints
+
+All incident endpoints require JWT authentication.
+
+### Health
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Check API health |
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/register` | Register a new user |
+| POST | `/auth/login` | Authenticate and obtain a JWT |
+
+### Incidents
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/incidents` | Create an incident |
+| GET | `/incidents` | List incidents with pagination, filters, and search |
+| GET | `/incidents/assigned` | List incidents assigned to the authenticated technician |
+| GET | `/incidents/:id` | Retrieve an incident |
+| GET | `/incidents/:id/history` | Retrieve incident status history |
+| PATCH | `/incidents/:id/status` | Update incident status |
+| PATCH | `/incidents/:id/priority` | Update incident priority |
+| PATCH | `/incidents/:id/assign` | Assign an incident to a technician |
+
+## Authentication
+
+DevDesk uses JWT Bearer authentication.
+
+Register a user:
+
+```http
+POST /auth/register
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "John Doe",
+  "email": "john@example.com",
+  "password": "SecurePassword123"
+}
+```
+
+New accounts are assigned the `user` role automatically.
+
+Login:
+
+```http
+POST /auth/login
+Content-Type: application/json
+```
+
+```json
+{
+  "email": "john@example.com",
+  "password": "SecurePassword123"
+}
+```
+
+The authentication response includes the user information and an access token.
+
+For protected endpoints, include the token in the request:
+
+```http
+Authorization: Bearer YOUR_JWT_TOKEN
+```
+
+## Example: Create an Incident
+
+```http
+POST /incidents
+Authorization: Bearer YOUR_JWT_TOKEN
+Content-Type: application/json
+```
+
+```json
+{
+  "title": "Unable to connect to VPN",
+  "description": "The VPN connection fails when accessing the company network.",
+  "priority": "high"
+}
+```
+
+Available priorities:
+
+- `low`
+- `medium`
+- `high`
+- `critical`
+
+New incidents are created with the `open` status by default.
+
+## Example: List Incidents
+
+```http
+GET /incidents?page=1&limit=10&status=open&priority=high&search=VPN
+Authorization: Bearer YOUR_JWT_TOKEN
+```
+
+Supported query parameters:
+
+| Parameter | Description |
+|---|---|
+| `page` | Page number (default: 1) |
+| `limit` | Items per page (default: 10, maximum: 100) |
+| `status` | Filter by incident status |
+| `priority` | Filter by incident priority |
+| `search` | Search in incident title and description |
+
+The response includes the incident data and pagination metadata:
+
+```json
+{
+  "success": true,
+  "data": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "totalItems": 25,
+    "totalPages": 3,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  }
+}
+```
+
+## User Roles and Permissions
+
+| Role | Permissions |
+|---|---|
+| `user` | Create incidents and access incidents they created |
+| `technician` | Access their own incidents and update incidents assigned to them |
+| `admin` | Manage incidents, update priority, assign technicians, and access all incidents |
+
+New registrations receive the `user` role by default. Administrative and technician roles must be assigned through an authorized administrative process.
+
+## Incident Status Workflow
+
+Available incident statuses:
+
+- `open`
+- `in_progress`
+- `resolved`
+- `closed`
+
+Status changes are recorded in the incident history, including the user responsible for the change and the timestamp.
+
+## Database
+
+PostgreSQL is used as the primary relational database.
+
+Main entities:
+
+- `users` — User accounts, credentials, and roles.
+- `incidents` — IT support incidents and assignments.
+- `incident_history` — Audit history of incident status changes.
+
+The schema includes foreign keys, check constraints, and indexes to enforce data integrity and support common queries.
+
+## Testing
+
+Run the automated test suite:
+
+```bash
+npm test
+```
+
+The project uses the built-in Node.js test runner with coverage reporting.
+
+The integration tests require a running PostgreSQL database initialized with the project schema and the test environment configured.
+
+## Author
+
+**Nahuel Fernandez**
+
+Backend Developer
+
+GitHub: [NFernandez01](https://github.com/NFernandez01)
+
+---
