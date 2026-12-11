@@ -12,3 +12,16 @@ image_repositories = []
 
 [devdesk.global.parameters]
 region = "us-east-2"
+
+[ci.deploy.parameters]
+stack_name = "devdesk-api"
+s3_bucket = "aws-sam-cli-managed-default-samclisourcebucket-ulgwwhtfghqf"
+s3_prefix = "devdesk-api"
+region = "us-east-2"
+confirm_changeset = false
+capabilities = "CAPABILITY_IAM"
+image_repositories = []
+role_arn = "arn:aws:iam::970085859917:role/DevDeskCloudFormationExecutionRole"
+
+[ci.global.parameters]
+region = "us-east-2"
