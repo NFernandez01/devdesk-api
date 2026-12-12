@@ -28,6 +28,7 @@ Resources:
         AllowHeaders:
           - Authorization
           - Content-Type
+          - Accept
         AllowMethods:
           - GET
           - POST
