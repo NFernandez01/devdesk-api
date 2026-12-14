@@ -3,11 +3,12 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import {
   createHash,
+  createHmac,
   randomBytes,
   randomUUID
 } from "node:crypto";
 
-import { jwtSecret } from "../config/secrets.js";
+import { jwtSecret, refreshRotationSecret } from "../config/secrets.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
@@ -34,6 +35,16 @@ function generateAccessToken(user) {
 
 function generateRefreshToken() {
   return randomBytes(64).toString("base64url");
+}
+
+function deriveRefreshToken(previousToken) {
+  if (!refreshRotationSecret) {
+    throw new Error("REFRESH_ROTATION_SECRET is not configured");
+  }
+
+  return createHmac("sha512", refreshRotationSecret)
+    .update(previousToken)
+    .digest("base64url");
 }
 
 function hashRefreshToken(token) {
@@ -185,12 +196,13 @@ export const authService = {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    const newRefreshToken = generateRefreshToken();
+    const newRefreshToken = deriveRefreshToken(refreshToken);
+    const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
 
     const result = await refreshSessionRepository.rotate(
       hashRefreshToken(refreshToken),
       {
-        tokenHash: hashRefreshToken(newRefreshToken),
+        tokenHash: newRefreshTokenHash,
         expiresAt: getRefreshTokenExpiration()
       }
     );
@@ -202,8 +214,15 @@ export const authService = {
       );
     }
 
-    if (result.status !== "rotated") {
+    if (
+      result.status !== "rotated" &&
+      result.status !== "replayed"
+    ) {
       throw new AppError("Invalid or expired refresh token", 401);
+    }
+
+    if (result.session.token_hash !== newRefreshTokenHash) {
+      throw new Error("Refresh token rotation integrity check failed");
     }
 
     const user = await userRepository.findById(
@@ -212,7 +231,7 @@ export const authService = {
 
     if (!user) {
       await refreshSessionRepository.revoke(
-        hashRefreshToken(newRefreshToken)
+        newRefreshTokenHash
       );
 
       throw new AppError("Invalid or expired refresh token", 401);

@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 import {
   SSMClient,
@@ -48,4 +47,9 @@ export const databaseUrl = await loadSecret(
 export const jwtSecret = await loadSecret(
   "JWT_SECRET",
   "JWT_SECRET_PARAMETER"
+);
+
+export const refreshRotationSecret = await loadSecret(
+  "REFRESH_ROTATION_SECRET",
+  "REFRESH_ROTATION_SECRET_PARAMETER"
 );

@@ -1,5 +1,7 @@
-﻿
+
 import { pool } from "../config/database.js";
+
+const REFRESH_REPLAY_GRACE_SECONDS = 10;
 
 export const refreshSessionRepository = {
   async create(data) {
@@ -92,6 +94,45 @@ export const refreshSessionRepository = {
 
       if (session.revoked_at) {
         if (session.replaced_by_token_hash) {
+          const replayResult = await client.query(
+            `
+              SELECT
+                successor.*,
+                (
+                  $3::timestamptz IS NOT NULL
+                  AND $3::timestamptz <= NOW()
+                  AND $3::timestamptz >=
+                    NOW() - ($4 * INTERVAL '1 second')
+                ) AS within_grace
+              FROM refresh_sessions AS successor
+              WHERE successor.token_hash = $1
+                AND successor.family_id = $2
+              FOR UPDATE;
+            `,
+            [
+              session.replaced_by_token_hash,
+              session.family_id,
+              session.last_used_at,
+              REFRESH_REPLAY_GRACE_SECONDS
+            ]
+          );
+
+          const successor = replayResult.rows[0];
+          if (
+            successor &&
+            successor.token_hash === newSession.tokenHash &&
+            successor.within_grace &&
+            !successor.revoked_at &&
+            new Date(successor.expires_at) > new Date()
+          ) {
+            await client.query("COMMIT");
+
+            return {
+              status: "replayed",
+              session: successor
+            };
+          }
+
           await client.query(
             `
               UPDATE refresh_sessions
@@ -151,7 +192,8 @@ export const refreshSessionRepository = {
             family_id,
             token_hash,
             expires_at,
-            created_at;
+            created_at,
+            revoked_at;
         `,
         [
           session.user_id,

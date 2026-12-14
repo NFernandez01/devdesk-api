@@ -1,4 +1,4 @@
-﻿import { test, before, after } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
 import app from "../src/app.js";
@@ -179,27 +179,61 @@ test("Authentication API integration", async () => {
 
   const originalRefreshToken = extractRefreshToken(loginResponse);
 
-  // 6. Refresh the session and verify token rotation.
-  const refreshResponse = await request("/auth/refresh", {
-    method: "POST",
-    headers: {
-      Cookie: cookieHeader(originalRefreshToken)
-    }
-  });
+  // 6. Simulate concurrent refresh requests using the same token.
+  const [refreshResponse, concurrentRefreshResponse] =
+    await Promise.all([
+      request("/auth/refresh", {
+        method: "POST",
+        headers: {
+          Cookie: cookieHeader(originalRefreshToken)
+        }
+      }),
+      request("/auth/refresh", {
+        method: "POST",
+        headers: {
+          Cookie: cookieHeader(originalRefreshToken)
+        }
+      })
+    ]);
 
   assert.equal(refreshResponse.status, 200);
+  assert.equal(concurrentRefreshResponse.status, 200);
 
   const refreshBody = await refreshResponse.json();
+  const concurrentRefreshBody =
+    await concurrentRefreshResponse.json();
 
   assert.equal(refreshBody.success, true);
+  assert.equal(concurrentRefreshBody.success, true);
   assert.equal(refreshBody.data.user.email, testEmail);
-  assert.ok(refreshBody.data.token);
+  assert.equal(concurrentRefreshBody.data.user.email, testEmail);
 
-  const rotatedRefreshToken = extractRefreshToken(refreshResponse);
+  const rotatedRefreshToken =
+    extractRefreshToken(refreshResponse);
+
+  const replayedRefreshToken =
+    extractRefreshToken(concurrentRefreshResponse);
 
   assert.notEqual(rotatedRefreshToken, originalRefreshToken);
+  assert.equal(replayedRefreshToken, rotatedRefreshToken);
 
-  // 7. Reject reuse of the previous refresh token.
+  // 7. Move the original token outside the replay grace period.
+  const { createHash } = await import("node:crypto");
+
+  const originalTokenHash = createHash("sha256")
+    .update(originalRefreshToken)
+    .digest("hex");
+
+  await pool.query(
+    `
+      UPDATE refresh_sessions
+      SET last_used_at = NOW() - INTERVAL '11 seconds'
+      WHERE token_hash = $1;
+    `,
+    [originalTokenHash]
+  );
+
+  // 8. Reuse outside the grace period must revoke the token family.
   const reuseResponse = await request("/auth/refresh", {
     method: "POST",
     headers: {
@@ -213,7 +247,6 @@ test("Authentication API integration", async () => {
 
   assert.match(reuseBody.message, /reuse detected/i);
 
-  // 8. The reuse detection must revoke the entire token family.
   const revokedFamilyResponse = await request("/auth/refresh", {
     method: "POST",
     headers: {
@@ -222,7 +255,6 @@ test("Authentication API integration", async () => {
   });
 
   assert.equal(revokedFamilyResponse.status, 401);
-
   // 9. Login again to create a fresh session.
   const secondLoginResponse = await request("/auth/login", {
     method: "POST",
