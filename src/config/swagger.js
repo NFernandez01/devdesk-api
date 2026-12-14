@@ -59,6 +59,12 @@ Features:
           scheme: "bearer",
           bearerFormat: "JWT",
           description: "Enter your JWT access token."
+        },
+        refreshCookie: {
+          type: "apiKey",
+          in: "cookie",
+          name: "devdesk_refresh",
+          description: "HttpOnly refresh token cookie issued by the authentication endpoints."
         }
       },
 
