@@ -39,6 +39,7 @@ jobs:
       POSTGRES_PORT: 5432
       JWT_SECRET: ci_test_secret_only_not_for_production
       JWT_EXPIRES_IN: 1h
+      REFRESH_ROTATION_SECRET: ci_test_refresh_rotation_secret_only_not_for_production
 
     steps:
       - name: Checkout repository
