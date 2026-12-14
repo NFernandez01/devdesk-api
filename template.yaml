@@ -1,4 +1,4 @@
-﻿
+
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: DevDesk API - Serverless deployment on AWS
@@ -16,6 +16,7 @@ Globals:
         DATABASE_URL_PARAMETER: /devdesk/prod/database-url
         JWT_SECRET_PARAMETER: /devdesk/prod/jwt-secret
         JWT_EXPIRES_IN: 15m
+        FRONTEND_ORIGINS: 'https://devdesk-frontend.vercel.app,http://localhost:5173'
 
 Resources:
   DevDeskHttpApi:
@@ -25,6 +26,7 @@ Resources:
       Description: DevDesk REST API
       CorsConfiguration:
         AllowOrigins:
+          - https://devdesk-frontend.vercel.app
           - http://localhost:5173
         AllowCredentials: true
         AllowHeaders:

@@ -1,13 +1,10 @@
-
 import { AppError } from "../utils/app-error.js";
+import { allowedOrigins } from "../config/allowed-origins.js";
 
 export function requireTrustedOrigin(req, res, next) {
-  const allowedOrigin =
-    process.env.FRONTEND_ORIGIN || "http://localhost:5173";
-
   const requestOrigin = req.headers.origin;
 
-  if (!requestOrigin || requestOrigin !== allowedOrigin) {
+  if (!requestOrigin || !allowedOrigins.includes(requestOrigin)) {
     return next(new AppError("Origin not allowed", 403));
   }
 

@@ -1,24 +1,21 @@
-
 import express from "express";
 import swaggerUi from "swagger-ui-express";
 
 import incidentRoutes from "./routes/incident.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import { requireTrustedOrigin } from "./middlewares/require-origin.middleware.js";
+import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import swaggerSpec from "./config/swagger.js";
 
 const app = express();
 
-const allowedOrigin =
-  process.env.FRONTEND_ORIGIN || "http://localhost:5173";
-
 // CORS must run before authentication and API routes.
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
-  if (origin === allowedOrigin) {
-    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
 
