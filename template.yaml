@@ -45,6 +45,10 @@ Resources:
       Description: DevDesk Express API running on AWS Lambda
       CodeUri: .
       Handler: src/lambda.handler
+      Environment:
+        Variables:
+          DATABASE_URL: ""
+          JWT_SECRET: ""
       Policies:
         - Statement:
             - Effect: Allow

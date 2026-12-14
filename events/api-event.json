@@ -1,0 +1,30 @@
+{
+  "version": "2.0",
+  "routeKey": "GET /health",
+  "rawPath": "/health",
+  "rawQueryString": "",
+  "headers": {
+    "accept": "application/json",
+    "host": "localhost",
+    "origin": "http://localhost:5173"
+  },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "local",
+    "domainName": "localhost",
+    "domainPrefix": "local",
+    "http": {
+      "method": "GET",
+      "path": "/health",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1",
+      "userAgent": "SAM Local"
+    },
+    "requestId": "local-test",
+    "routeKey": "GET /health",
+    "stage": "$default",
+    "time": "14/Dec/2026:12:00:00 +0000",
+    "timeEpoch": 1797259200000
+  },
+  "isBase64Encoded": false
+}

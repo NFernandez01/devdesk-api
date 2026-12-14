@@ -1,0 +1,32 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /auth/login",
+  "rawPath": "/auth/login",
+  "rawQueryString": "",
+  "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "host": "localhost",
+    "origin": "http://localhost:5173"
+  },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "local",
+    "domainName": "localhost",
+    "domainPrefix": "local",
+    "http": {
+      "method": "POST",
+      "path": "/auth/login",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1",
+      "userAgent": "SAM Local"
+    },
+    "requestId": "local-login-test",
+    "routeKey": "POST /auth/login",
+    "stage": "$default",
+    "time": "14/Dec/2026:12:00:00 +0000",
+    "timeEpoch": 1797259200000
+  },
+  "body": "{\"email\":\"invalid@example.com\",\"password\":\"InvalidPassword123!\"}",
+  "isBase64Encoded": false
+}
