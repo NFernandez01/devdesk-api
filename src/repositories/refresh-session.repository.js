@@ -1,5 +1,4 @@
-
-import { pool } from "../config/database.js";
+﻿import { pool } from "../config/database.js";
 
 const REFRESH_REPLAY_GRACE_SECONDS = 10;
 
@@ -69,6 +68,20 @@ export const refreshSessionRepository = {
     return result.rowCount > 0;
   },
 
+  async revokeAllForUser(userId) {
+    const query = `
+      UPDATE refresh_sessions
+      SET revoked_at = NOW()
+      WHERE user_id = $1
+        AND revoked_at IS NULL
+      RETURNING id;
+    `;
+
+    const result = await pool.query(query, [userId]);
+
+    return result.rowCount;
+  },
+
   async rotate(tokenHash, newSession) {
     const client = await pool.connect();
 
@@ -118,6 +131,7 @@ export const refreshSessionRepository = {
           );
 
           const successor = replayResult.rows[0];
+
           if (
             successor &&
             successor.token_hash === newSession.tokenHash &&

@@ -3,6 +3,7 @@ import swaggerUi from "swagger-ui-express";
 
 import incidentRoutes from "./routes/incident.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import userRoutes from "./routes/user.routes.js";
 import { requireTrustedOrigin } from "./middlewares/require-origin.middleware.js";
 import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
@@ -64,6 +65,7 @@ app.get("/health", (req, res) => {
 // API routes
 app.use("/auth", requireTrustedOrigin, authRoutes);
 app.use("/incidents", incidentRoutes);
+app.use("/users", userRoutes);
 
 // Error handling
 app.use(errorMiddleware);

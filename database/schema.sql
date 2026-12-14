@@ -7,12 +7,16 @@ CREATE TABLE users (
     email VARCHAR(150) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'user',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT users_role_check
         CHECK (role IN ('admin', 'user', 'technician'))
 );
 
+CREATE INDEX idx_users_active_admins
+    ON users (id)
+    WHERE role = 'admin' AND is_active = TRUE;
 CREATE TABLE incidents (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title VARCHAR(150) NOT NULL,

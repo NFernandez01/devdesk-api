@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test --experimental-test-coverage"
+    "test": "node --test --experimental-test-coverage --test-concurrency=1"
   },
   "keywords": [],
   "author": "",

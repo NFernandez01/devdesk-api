@@ -1,5 +1,4 @@
-
-import bcrypt from "bcrypt";
+﻿import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import {
   createHash,
@@ -173,7 +172,7 @@ export const authService = {
       user.password_hash
     );
 
-    if (!passwordMatches) {
+    if (!passwordMatches || !user.is_active) {
       throw new AppError("Invalid email or password", 401);
     }
 
@@ -233,6 +232,12 @@ export const authService = {
       await refreshSessionRepository.revoke(
         newRefreshTokenHash
       );
+
+      throw new AppError("Invalid or expired refresh token", 401);
+    }
+
+    if (!user.is_active) {
+      await refreshSessionRepository.revokeAllForUser(user.id);
 
       throw new AppError("Invalid or expired refresh token", 401);
     }

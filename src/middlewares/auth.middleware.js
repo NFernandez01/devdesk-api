@@ -1,10 +1,10 @@
-
-import jwt from "jsonwebtoken";
+﻿import jwt from "jsonwebtoken";
 
 import { jwtSecret } from "../config/secrets.js";
+import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
 
-export function authenticateToken(req, res, next) {
+export async function authenticateToken(req, res, next) {
   const authorization = req.headers.authorization;
 
   if (!authorization || !authorization.startsWith("Bearer ")) {
@@ -17,24 +17,32 @@ export function authenticateToken(req, res, next) {
     return next(new AppError("Invalid authentication token", 401));
   }
 
+  let payload;
+
   try {
     if (!jwtSecret) {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    const payload = jwt.verify(token, jwtSecret);
+    payload = jwt.verify(token, jwtSecret);
+  } catch (error) {
+    return next(new AppError("Invalid or expired token", 401));
+  }
+
+  try {
+    const user = await userRepository.findById(payload.sub);
+
+    if (!user || !user.is_active) {
+      return next(new AppError("User account is inactive or unavailable", 401));
+    }
 
     req.user = {
-      id: payload.sub,
-      role: payload.role
+      id: user.id,
+      role: user.role
     };
 
     return next();
   } catch (error) {
-    if (error instanceof AppError) {
-      return next(error);
-    }
-
-    return next(new AppError("Invalid or expired token", 401));
+    return next(error);
   }
 }
