@@ -1,5 +1,6 @@
 ﻿import { pool } from "../config/database.js";
 import { escapeLikePattern } from "../utils/validation.js";
+import { auditLogRepository } from "./audit-log.repository.js";
 
 const ADMIN_LOCK_ID = 72419031;
 
@@ -94,7 +95,11 @@ export const userRepository = {
     return result.rows[0];
   },
 
-  async create(data) {
+  /**
+   * Crea una cuenta. Si viene "audit" (alta hecha por un admin), la cuenta y
+   * su registro de auditoría se guardan en la misma transacción.
+   */
+  async create(data, audit = null) {
     const query = `
       INSERT INTO users (name, email, password_hash, role)
       VALUES ($1, $2, $3, $4)
@@ -108,12 +113,39 @@ export const userRepository = {
       data.role || "user"
     ];
 
-    const result = await pool.query(query, values);
+    if (!audit) {
+      const result = await pool.query(query, values);
 
-    return result.rows[0];
+      return result.rows[0];
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query("BEGIN");
+
+      const result = await client.query(query, values);
+      const user = result.rows[0];
+
+      await auditLogRepository.record(client, audit, {
+        action: "user.create",
+        targetType: "user",
+        targetId: user.id,
+        details: { name: user.name, email: user.email, role: user.role }
+      });
+
+      await client.query("COMMIT");
+
+      return user;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
-  async updateRole(id, role) {
+  async updateRole(id, role, audit = null) {
     const client = await pool.connect();
 
     try {
@@ -175,6 +207,15 @@ export const userRepository = {
         [id, role]
       );
 
+      if (audit && currentUser.role !== role) {
+        await auditLogRepository.record(client, audit, {
+          action: "user.role_change",
+          targetType: "user",
+          targetId: id,
+          details: { from: currentUser.role, to: role }
+        });
+      }
+
       await client.query("COMMIT");
 
       return result.rows[0];
@@ -186,7 +227,7 @@ export const userRepository = {
     }
   },
 
-  async updateStatus(id, isActive) {
+  async updateStatus(id, isActive, audit = null) {
     const client = await pool.connect();
 
     try {
@@ -247,6 +288,15 @@ export const userRepository = {
         `,
         [id, isActive]
       );
+
+      if (audit && currentUser.is_active !== isActive) {
+        await auditLogRepository.record(client, audit, {
+          action: "user.status_change",
+          targetType: "user",
+          targetId: id,
+          details: { from: currentUser.is_active, to: isActive }
+        });
+      }
 
       await client.query("COMMIT");
 

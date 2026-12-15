@@ -420,6 +420,15 @@ Local development does not need this: without `FRONTEND_ORIGINS`, the API allows
 
 The refresh token cookie `devdesk_refresh` is `HttpOnly`, `Path=/auth` and has no `Domain` (sent only to the API). In production it is also `Secure`, `SameSite=None` and `Partitioned`: the frontend and the API are different sites, so browsers treat it as a third-party cookie, and `Partitioned` (CHIPS) lets Chrome keep it when third-party cookies are blocked. Each time the cookie is set or cleared, the API also clears the old unpartitioned version, so a stale, already rotated token is never sent.
 
+## Audit Log
+
+Administrative actions are recorded in `audit_logs`: creating users, changing a user's role or status, and changing an incident's status (by an admin), priority or technician. Each entry stores who did it (with their name at that moment), the target, the values before and after, the IP reported by API Gateway and the user agent.
+
+- The entry is written in the same database transaction as the action: if one fails, neither is saved.
+- The table is append-only: a trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`, and the API's database role only has `SELECT` and `INSERT` on it.
+- Status changes by the assigned technician stay in the incident history, not in the audit log.
+- `GET /audit-logs` (admin only) lists entries with pagination and filters: `action`, `actorId`, `targetType` + `targetId`, `from`, `to`.
+
 ## Rate Limiting
 
 Login and registration are protected against brute-force attacks and mass account creation:

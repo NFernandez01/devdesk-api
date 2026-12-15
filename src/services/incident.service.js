@@ -198,7 +198,7 @@ export const incidentService = {
     return history;
   },
 
-  async updateIncidentStatus(id, status, changedBy) {
+  async updateIncidentStatus(id, status, changedBy, audit = null) {
     if (!allowedStatuses.includes(status)) {
       throw new AppError("Invalid incident status", 400);
     }
@@ -210,7 +210,9 @@ export const incidentService = {
     const incident = await incidentRepository.updateStatusWithHistory(
       id,
       status,
-      changedBy
+      changedBy,
+      null,
+      audit
     );
 
     if (!incident) {
@@ -243,12 +245,12 @@ export const incidentService = {
     return incident;
   },
 
-  async updateIncidentPriority(id, priority) {
+  async updateIncidentPriority(id, priority, audit = null) {
     if (!allowedPriorities.includes(priority)) {
       throw new AppError("Invalid incident priority", 400);
     }
 
-    const incident = await incidentRepository.updatePriority(id, priority);
+    const incident = await incidentRepository.updatePriority(id, priority, audit);
 
     if (!incident) {
       throw new AppError("Incident not found", 404);
@@ -257,7 +259,7 @@ export const incidentService = {
     return incident;
   },
 
-  async assignIncident(id, technicianId) {
+  async assignIncident(id, technicianId, audit = null) {
     const technician = await userRepository.findById(technicianId);
 
     if (!technician) {
@@ -276,7 +278,8 @@ export const incidentService = {
 
     const incident = await incidentRepository.assignTechnician(
       id,
-      technicianId
+      technicianId,
+      audit
     );
 
     if (!incident) {

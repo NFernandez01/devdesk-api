@@ -66,6 +66,16 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO devdesk_app;
 -- El registro de migraciones es solo del rol de migraciones.
 REVOKE ALL ON TABLE schema_migrations FROM devdesk_app;
 
+-- La auditoría es de solo agregar: la app puede leer e insertar, nunca
+-- modificar ni borrar. (El GRANT de arriba la incluye si ya existe.)
+DO $$
+BEGIN
+  IF to_regclass('public.audit_logs') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_logs FROM devdesk_app;
+  END IF;
+END
+$$;
+
 -- Las tablas que creen migraciones futuras (con este mismo rol dueño)
 -- reciben los mismos permisos automáticamente.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public

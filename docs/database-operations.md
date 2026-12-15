@@ -228,6 +228,8 @@ docker run --rm -i -e TARGET_DATABASE_URL postgres:18 sh -c 'pg_restore --dbname
 
 **Tablas nuevas:** `database/roles/app-role.sql` configura *default privileges*. Toda tabla que cree una migración (ejecutada con `neondb_owner`) le da los permisos de datos a `devdesk_app` automáticamente. No hay que agregar `GRANT` en las migraciones.
 
+**Excepción, `audit_logs`:** la auditoría es de solo agregar. Su migración le quita a `devdesk_app` los permisos `UPDATE`, `DELETE` y `TRUNCATE`, y `app-role.sql` repite ese `REVOKE` si se vuelve a ejecutar. Además, un trigger rechaza modificaciones y borrados incluso para `neondb_owner`. Para borrar el registro habría que quitar el trigger con un cambio de esquema, que solo puede hacer el dueño y que queda en una migración revisada.
+
 ### 7.1. Crear el rol o cambiar su contraseña
 
 El script es idempotente: sirve para crearlo y para rotar la contraseña.

@@ -49,6 +49,14 @@ Features:
       {
         name: "Incidents",
         description: "Incident management operations"
+      },
+      {
+        name: "Users",
+        description: "User administration (admin only)"
+      },
+      {
+        name: "Audit",
+        description: "Append-only log of administrative actions (admin only)"
       }
     ],
 
