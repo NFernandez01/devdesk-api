@@ -24,10 +24,25 @@ BEGIN
 END
 $$;
 
--- Puede iniciar sesión, pero no es superusuario ni crea bases o roles.
+-- Puede iniciar sesión, pero no crea bases ni roles. SUPERUSER,
+-- REPLICATION y BYPASSRLS ya están desactivados por defecto (y en Neon solo
+-- un superusuario puede nombrarlos): se verifica más abajo.
 ALTER ROLE devdesk_app
-  WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+  WITH LOGIN NOCREATEDB NOCREATEROLE
   PASSWORD :'app_password';
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_roles
+    WHERE rolname = 'devdesk_app'
+      AND (rolsuper OR rolreplication OR rolbypassrls OR rolcreaterole OR rolcreatedb)
+  ) THEN
+    RAISE EXCEPTION 'devdesk_app tiene atributos privilegiados';
+  END IF;
+END
+$$;
 
 -- Ninguna consulta de la API debería tardar más de 10 segundos: si una se
 -- cuelga, Postgres la corta en lugar de dejarla consumiendo recursos.
