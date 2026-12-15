@@ -11,6 +11,9 @@ import swaggerSpec from "./config/swagger.js";
 
 const app = express();
 
+// CORS for local development (npm run dev). In production, API Gateway
+// answers preflights and replaces these headers with its own CorsConfiguration
+// (template.yaml). Both use the same origin list: FRONTEND_ORIGINS.
 // CORS must run before authentication and API routes.
 app.use((req, res, next) => {
   const origin = req.headers.origin;

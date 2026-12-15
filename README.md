@@ -366,6 +366,20 @@ The response includes the incident data and pagination metadata:
 }
 ```
 
+## CORS and Cookies
+
+Only the frontend origins listed in the `FrontendOrigins` parameter of `template.yaml` can call the API from a browser. The same list feeds API Gateway's CORS configuration (which answers preflights in production) and the `FRONTEND_ORIGINS` variable, which `/auth` uses to reject requests from any other `Origin` with `403` (CSRF protection for the refresh cookie). Production accepts HTTPS origins only; the template rejects anything else.
+
+To deploy with other origins:
+
+```bash
+sam deploy --parameter-overrides FrontendOrigins=https://app.example.com,https://other.example.com
+```
+
+Local development does not need this: without `FRONTEND_ORIGINS`, the API allows `http://localhost:5173`. Run the frontend against the local API, not production.
+
+The refresh token cookie `devdesk_refresh` is `HttpOnly`, `Path=/auth` and has no `Domain` (sent only to the API). In production it is also `Secure`, `SameSite=None` and `Partitioned`: the frontend and the API are different sites, so browsers treat it as a third-party cookie, and `Partitioned` (CHIPS) lets Chrome keep it when third-party cookies are blocked. Each time the cookie is set or cleared, the API also clears the old unpartitioned version, so a stale, already rotated token is never sent.
+
 ## Rate Limiting
 
 Login and registration are protected against brute-force attacks and mass account creation:

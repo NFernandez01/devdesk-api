@@ -15,20 +15,46 @@ function getCookieOptions() {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? "none" : "lax",
+    // Frontend y API están en sitios distintos: para el navegador es una
+    // cookie de terceros. "Partitioned" (CHIPS) la ata al sitio del
+    // frontend, y así Chrome la acepta aunque bloquee cookies de terceros.
+    partitioned: isProduction,
     path: "/auth",
     maxAge: REFRESH_COOKIE_MAX_AGE
   };
 }
 
-function clearRefreshCookie(res) {
-  const options = getCookieOptions();
-
-  res.clearCookie(REFRESH_COOKIE_NAME, {
+function cookieAttributes(options) {
+  return {
     httpOnly: options.httpOnly,
     secure: options.secure,
     sameSite: options.sameSite,
+    partitioned: options.partitioned,
     path: options.path
+  };
+}
+
+// Antes de usar "Partitioned", la cookie se guardaba sin partición. El
+// navegador las trata como dos cookies distintas con el mismo nombre: si
+// quedara la vieja, podría enviarse un token ya rotado y disparar la
+// detección de reuso. Por eso, cada vez que se escribe o borra la cookie
+// particionada, también se borra la versión sin partición.
+function clearLegacyUnpartitionedCookie(res, options) {
+  if (!options.partitioned) {
+    return;
+  }
+
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    ...cookieAttributes(options),
+    partitioned: false
   });
+}
+
+function clearRefreshCookie(res) {
+  const options = getCookieOptions();
+
+  clearLegacyUnpartitionedCookie(res, options);
+  res.clearCookie(REFRESH_COOKIE_NAME, cookieAttributes(options));
 }
 
 function getRefreshToken(req) {
@@ -59,11 +85,10 @@ function getRefreshToken(req) {
 }
 
 function setRefreshCookie(res, token) {
-  res.cookie(
-    REFRESH_COOKIE_NAME,
-    token,
-    getCookieOptions()
-  );
+  const options = getCookieOptions();
+
+  clearLegacyUnpartitionedCookie(res, options);
+  res.cookie(REFRESH_COOKIE_NAME, token, options);
 }
 
 export const authController = {
