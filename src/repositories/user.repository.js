@@ -1,4 +1,5 @@
 ﻿import { pool } from "../config/database.js";
+import { escapeLikePattern } from "../utils/validation.js";
 
 const ADMIN_LOCK_ID = 72419031;
 
@@ -27,16 +28,70 @@ export const userRepository = {
     return result.rows[0] || null;
   },
 
-  async findAll() {
-    const query = `
-      SELECT id, name, email, role, is_active, created_at
-      FROM users
-      ORDER BY created_at DESC, id DESC;
-    `;
+  async findPage(filters = {}) {
+    const conditions = [];
+    const values = [];
 
-    const result = await pool.query(query);
+    const add = (sql, value) => {
+      values.push(value);
+      conditions.push(sql.replaceAll("?", `$${values.length}`));
+    };
 
-    return result.rows;
+    if (filters.role) {
+      add("role = ?", filters.role);
+    }
+
+    if (filters.status) {
+      add("is_active = ?", filters.status === "active");
+    }
+
+    if (filters.search) {
+      add(
+        "(name ILIKE ? ESCAPE '\\' OR email ILIKE ? ESCAPE '\\')",
+        `%${escapeLikePattern(filters.search)}%`
+      );
+    }
+
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM users ${whereClause};`,
+      values
+    );
+
+    const dataResult = await pool.query(
+      `
+        SELECT id, name, email, role, is_active, created_at
+        FROM users
+        ${whereClause}
+        ORDER BY created_at DESC, id DESC
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2};
+      `,
+      [...values, filters.limit ?? 10, filters.offset ?? 0]
+    );
+
+    return {
+      data: dataResult.rows,
+      total: countResult.rows[0].total
+    };
+  },
+
+  // Totales de todas las cuentas (sin filtros), para las tarjetas de resumen.
+  async summary() {
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE role = 'admin')::int AS admins,
+        COUNT(*) FILTER (WHERE role = 'technician')::int AS technicians,
+        COUNT(*) FILTER (WHERE is_active)::int AS active,
+        COUNT(*) FILTER (WHERE NOT is_active)::int AS inactive
+      FROM users;
+    `);
+
+    return result.rows[0];
   },
 
   async create(data) {

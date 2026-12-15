@@ -132,3 +132,104 @@ export function validateNewUser(data) {
     password: requireNewPassword(data.password)
   };
 }
+
+/**
+ * Lee page y limit de la query string. Devuelve enteros válidos o
+ * responde 400. Por defecto: página 1 y 10 resultados (máximo 100).
+ */
+export function parsePagination(query = {}, { defaultLimit = 10, maxLimit = 100 } = {}) {
+  const parse = (value, fallback) => {
+    if (value === undefined) {
+      return fallback;
+    }
+
+    if (typeof value !== "string" || !/^[1-9]\d{0,8}$/.test(value)) {
+      return NaN;
+    }
+
+    return Number(value);
+  };
+
+  const page = parse(query.page, 1);
+  const limit = parse(query.limit, defaultLimit);
+
+  if (!Number.isSafeInteger(page)) {
+    throw new AppError("Page must be a positive integer", 400);
+  }
+
+  if (!Number.isSafeInteger(limit) || limit > maxLimit) {
+    throw new AppError(`Limit must be between 1 and ${maxLimit}`, 400);
+  }
+
+  return { page, limit, offset: (page - 1) * limit };
+}
+
+/**
+ * Arma el bloque "pagination" de las respuestas de listados.
+ */
+export function buildPagination(totalItems, { page, limit }) {
+  const totalPages = Math.ceil(totalItems / limit);
+
+  return {
+    page,
+    limit,
+    totalItems,
+    totalPages,
+    hasNextPage: page < totalPages,
+    hasPreviousPage: page > 1
+  };
+}
+
+/**
+ * Texto de búsqueda opcional: recortado y con largo máximo. Si no viene
+ * (o no es texto) devuelve "" y no se filtra.
+ */
+export function parseSearch(value) {
+  const search = typeof value === "string" ? value.trim() : "";
+
+  if (search.length > LIMITS.search) {
+    throw new AppError(`Search must not exceed ${LIMITS.search} characters`, 400);
+  }
+
+  return search;
+}
+
+/**
+ * Valor opcional que debe ser uno de una lista cerrada.
+ */
+export function parseOption(value, field, allowed, fallback = undefined) {
+  if (value === undefined || value === "") {
+    return fallback;
+  }
+
+  if (typeof value !== "string" || !allowed.includes(value)) {
+    throw new AppError(`Invalid ${field}. Allowed: ${allowed.join(", ")}`, 400);
+  }
+
+  return value;
+}
+
+const ISO_DATETIME_PATTERN =
+  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * Fecha y hora opcional en formato ISO 8601 (por ejemplo,
+ * 2026-12-15T03:00:00.000Z). Devuelve un Date o undefined.
+ */
+export function parseDateTime(value, field) {
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+
+  if (typeof value !== "string" || !ISO_DATETIME_PATTERN.test(value)) {
+    throw new AppError(`${field} must be an ISO 8601 date`, 400);
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new AppError(`${field} must be a valid date`, 400);
+  }
+
+  return date;
+}

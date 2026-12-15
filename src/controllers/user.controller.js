@@ -3,11 +3,13 @@
 export const userController = {
   async getUsers(req, res, next) {
     try {
-      const users = await userService.listUsers();
+      const result = await userService.listUsers(req.query);
 
       res.status(200).json({
         success: true,
-        data: users
+        data: result.data,
+        pagination: result.pagination,
+        summary: result.summary
       });
     } catch (error) {
       next(error);

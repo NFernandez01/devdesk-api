@@ -3,12 +3,40 @@
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
-import { parseId, validateNewUser } from "../utils/validation.js";
+import {
+  buildPagination,
+  parseId,
+  parseOption,
+  parsePagination,
+  parseSearch,
+  validateNewUser
+} from "../utils/validation.js";
 
 const ALLOWED_ROLES = ["user", "technician", "admin"];
 export const userService = {
-  async listUsers() {
-    return userRepository.findAll();
+  async listUsers(query = {}) {
+    const pagination = parsePagination(query);
+
+    const filters = {
+      search: parseSearch(query.search),
+      role: parseOption(query.role, "role filter", ALLOWED_ROLES),
+      status: parseOption(query.status, "status filter", ["active", "inactive"])
+    };
+
+    const [page, summary] = await Promise.all([
+      userRepository.findPage({
+        ...filters,
+        limit: pagination.limit,
+        offset: pagination.offset
+      }),
+      userRepository.summary()
+    ]);
+
+    return {
+      data: page.data,
+      pagination: buildPagination(page.total, pagination),
+      summary
+    };
   },
 
   async createUser(data) {
