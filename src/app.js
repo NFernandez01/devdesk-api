@@ -4,6 +4,7 @@ import swaggerUi from "swagger-ui-express";
 import incidentRoutes from "./routes/incident.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import userRoutes from "./routes/user.routes.js";
+import auditRoutes from "./routes/audit.routes.js";
 import { requireTrustedOrigin } from "./middlewares/require-origin.middleware.js";
 import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
@@ -90,6 +91,7 @@ app.get("/health", (req, res) => {
 app.use("/auth", requireTrustedOrigin, authRoutes);
 app.use("/incidents", incidentRoutes);
 app.use("/users", userRoutes);
+app.use("/audit-logs", auditRoutes);
 
 // Ruta inexistente: respuesta JSON como el resto de la API.
 app.use((req, res, next) => {

@@ -39,7 +39,7 @@ export const userService = {
     };
   },
 
-  async createUser(data) {
+  async createUser(data, audit = null) {
     const { name, email, password } = validateNewUser(data);
 
     const role = data.role ?? "user";
@@ -65,7 +65,7 @@ export const userService = {
         email,
         passwordHash,
         role
-      });
+      }, audit);
     } catch (error) {
       if (error.code === "23505") {
         throw new AppError("Email is already registered", 409);
@@ -75,7 +75,7 @@ export const userService = {
     }
   },
 
-  async updateUserRole(id, role, requesterId) {
+  async updateUserRole(id, role, requesterId, audit = null) {
     id = parseId(id, "user ID");
 
     if (
@@ -93,7 +93,7 @@ export const userService = {
     }
 
     try {
-      const user = await userRepository.updateRole(id, role);
+      const user = await userRepository.updateRole(id, role, audit);
 
       if (!user) {
         throw new AppError("User not found", 404);
@@ -112,7 +112,7 @@ export const userService = {
     }
   },
 
-  async updateUserStatus(id, isActive, requesterId) {
+  async updateUserStatus(id, isActive, requesterId, audit = null) {
     id = parseId(id, "user ID");
 
     if (typeof isActive !== "boolean") {
@@ -133,7 +133,7 @@ export const userService = {
     }
 
     try {
-      const user = await userRepository.updateStatus(id, isActive);
+      const user = await userRepository.updateStatus(id, isActive, audit);
 
       if (!user) {
         throw new AppError("User not found", 404);

@@ -1,4 +1,5 @@
 ﻿import { userService } from "../services/user.service.js";
+import { auditContext } from "../utils/audit-context.js";
 
 export const userController = {
   async getUsers(req, res, next) {
@@ -18,7 +19,7 @@ export const userController = {
 
   async createUser(req, res, next) {
     try {
-      const user = await userService.createUser(req.body);
+      const user = await userService.createUser(req.body, auditContext(req));
 
       res.status(201).json({
         success: true,
@@ -34,7 +35,8 @@ export const userController = {
       const user = await userService.updateUserRole(
         req.params.id,
         req.body.role,
-        req.user.id
+        req.user.id,
+        auditContext(req)
       );
 
       res.status(200).json({
@@ -51,7 +53,8 @@ export const userController = {
       const user = await userService.updateUserStatus(
         req.params.id,
         req.body.is_active,
-        req.user.id
+        req.user.id,
+        auditContext(req)
       );
 
       res.status(200).json({

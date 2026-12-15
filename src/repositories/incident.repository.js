@@ -1,5 +1,6 @@
 
 import { pool } from "../config/database.js";
+import { auditLogRepository } from "./audit-log.repository.js";
 import { escapeLikePattern } from "../utils/validation.js";
 
 // Columnas del incidente más los nombres de quien lo creó y del técnico
@@ -197,7 +198,7 @@ export const incidentRepository = {
     return historyResult.rows;
   },
 
-  async updateStatusWithHistory(id, status, changedBy, technicianId = null) {
+  async updateStatusWithHistory(id, status, changedBy, technicianId = null, audit = null) {
     const client = await pool.connect();
 
     try {
@@ -251,6 +252,15 @@ export const incidentRepository = {
           `,
           [id, changedBy, oldStatus, status]
         );
+
+        if (audit) {
+          await auditLogRepository.record(client, audit, {
+            action: "incident.status_change",
+            targetType: "incident",
+            targetId: id,
+            details: { from: oldStatus, to: status }
+          });
+        }
       }
 
       await client.query("COMMIT");
@@ -264,33 +274,117 @@ export const incidentRepository = {
     }
   },
 
-  async updatePriority(id, priority) {
-    const query = `
-      UPDATE incidents
-      SET
-        priority = $1,
-        updated_at = NOW()
-      WHERE id = $2
-      RETURNING *;
-    `;
+  /**
+   * Cambia la prioridad y registra el cambio (si lo hubo) en la misma
+   * transacción.
+   */
+  async updatePriority(id, priority, audit = null) {
+    return withTransaction(async (client) => {
+      const current = await client.query(
+        "SELECT priority FROM incidents WHERE id = $1 FOR UPDATE;",
+        [id]
+      );
 
-    const result = await pool.query(query, [priority, id]);
+      if (!current.rows[0]) {
+        return null;
+      }
 
-    return result.rows[0] || null;
+      const result = await client.query(
+        `
+          UPDATE incidents
+          SET
+            priority = $1,
+            updated_at = NOW()
+          WHERE id = $2
+          RETURNING *;
+        `,
+        [priority, id]
+      );
+
+      if (audit && current.rows[0].priority !== priority) {
+        await auditLogRepository.record(client, audit, {
+          action: "incident.priority_change",
+          targetType: "incident",
+          targetId: id,
+          details: { from: current.rows[0].priority, to: priority }
+        });
+      }
+
+      return result.rows[0];
+    });
   },
 
-  async assignTechnician(id, technicianId) {
-    const query = `
-      UPDATE incidents
-      SET
-        assigned_to = $1,
-        updated_at = NOW()
-      WHERE id = $2
-      RETURNING *;
-    `;
+  /**
+   * Asigna un técnico y registra la reasignación (con los nombres del
+   * momento) en la misma transacción.
+   */
+  async assignTechnician(id, technicianId, audit = null) {
+    return withTransaction(async (client) => {
+      const current = await client.query(
+        `
+          SELECT
+            incidents.assigned_to,
+            (SELECT name FROM users WHERE users.id = incidents.assigned_to) AS assigned_to_name
+          FROM incidents
+          WHERE id = $1
+          FOR UPDATE;
+        `,
+        [id]
+      );
 
-    const result = await pool.query(query, [technicianId, id]);
+      if (!current.rows[0]) {
+        return null;
+      }
 
-    return result.rows[0] || null;
+      const result = await client.query(
+        `
+          UPDATE incidents
+          SET
+            assigned_to = $1,
+            updated_at = NOW()
+          WHERE id = $2
+          RETURNING *;
+        `,
+        [technicianId, id]
+      );
+
+      const previous = current.rows[0];
+
+      if (audit && String(previous.assigned_to) !== String(technicianId)) {
+        const technician = await client.query("SELECT name FROM users WHERE id = $1;", [technicianId]);
+
+        await auditLogRepository.record(client, audit, {
+          action: "incident.assign",
+          targetType: "incident",
+          targetId: id,
+          details: {
+            from: previous.assigned_to === null ? null : String(previous.assigned_to),
+            fromName: previous.assigned_to_name ?? null,
+            to: String(technicianId),
+            toName: technician.rows[0]?.name ?? null
+          }
+        });
+      }
+
+      return result.rows[0];
+    });
   }
 };
+
+// Ejecuta "work" dentro de una transacción con un cliente propio.
+async function withTransaction(work) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

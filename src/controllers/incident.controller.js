@@ -2,6 +2,7 @@
 import { incidentService } from "../services/incident.service.js";
 import { AppError } from "../utils/app-error.js";
 import { parseId } from "../utils/validation.js";
+import { auditContext } from "../utils/audit-context.js";
 
 export const incidentController = {
   async create(req, res, next) {
@@ -140,10 +141,13 @@ export const incidentController = {
       let incident;
 
       if (req.user.role === "admin") {
+        // Solo los cambios hechos por un admin van a la auditoría; los del
+        // técnico quedan en el historial del incidente.
         incident = await incidentService.updateIncidentStatus(
           id,
           status,
-          req.user.id
+          req.user.id,
+          auditContext(req)
         );
       } else if (req.user.role === "technician") {
         incident = await incidentService.updateAssignedIncidentStatus(
@@ -178,7 +182,8 @@ export const incidentController = {
 
       const incident = await incidentService.updateIncidentPriority(
         id,
-        req.body.priority
+        req.body.priority,
+        auditContext(req)
       );
 
       return res.status(200).json({
@@ -202,7 +207,8 @@ export const incidentController = {
 
       const incident = await incidentService.assignIncident(
         id,
-        technicianId
+        technicianId,
+        auditContext(req)
       );
 
       return res.status(200).json({
