@@ -368,6 +368,10 @@ The response includes the incident data and pagination metadata:
 }
 ```
 
+## AWS Permissions
+
+Deployment roles, the Lambda's permissions and its permissions boundary are documented in [docs/aws-permissions.md](docs/aws-permissions.md). The policies live in the repository root and are applied to AWS manually.
+
 ## Input Validation
 
 Shared rules live in `src/utils/validation.js`. Invalid input always gets a `400` with a message naming the problem, never a `500`.
