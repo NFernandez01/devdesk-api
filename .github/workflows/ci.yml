@@ -51,23 +51,22 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-
       - name: Install dependencies
         run: npm ci
 
-      - name: Initialize database schema
+      - name: Configure migrations database
         run: |
-          PGPASSWORD="$POSTGRES_PASSWORD" psql \
-            -h "$DB_HOST" \
-            -p "$POSTGRES_PORT" \
-            -U "$POSTGRES_USER" \
-            -d "$POSTGRES_DB" \
-            -v ON_ERROR_STOP=1 \
-            -f database/schema.sql
+          echo "MIGRATIONS_DATABASE_URL=postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$DB_HOST:$POSTGRES_PORT/$POSTGRES_DB?sslmode=disable" > .env.dbmate
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Verify rollbacks and reapply migrations
+        run: |
+          count=$(ls database/migrations/*.sql | wc -l)
+          for i in $(seq "$count"); do npm run -s db:rollback; done
+          npm run -s db:status
+          npm run -s db:migrate
 
       - name: Run tests
         run: npm test
