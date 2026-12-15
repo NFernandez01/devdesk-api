@@ -250,12 +250,21 @@ All incident endpoints require JWT authentication.
 |---|---|---|
 | POST | `/incidents` | Create an incident |
 | GET | `/incidents` | List incidents with pagination, filters, and search |
-| GET | `/incidents/assigned` | List incidents assigned to the authenticated technician |
+| GET | `/incidents/assigned` | List incidents assigned to the authenticated technician (same pagination and filters) |
 | GET | `/incidents/:id` | Retrieve an incident |
 | GET | `/incidents/:id/history` | Retrieve incident status history |
 | PATCH | `/incidents/:id/status` | Update incident status |
 | PATCH | `/incidents/:id/priority` | Update incident priority |
 | PATCH | `/incidents/:id/assign` | Assign an incident to a technician |
+
+### Users (admin only)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/users` | List users with pagination, search (name, email), role and status filters, and a summary of all accounts |
+| POST | `/users` | Create a user |
+| PATCH | `/users/:id/role` | Change a user's role |
+| PATCH | `/users/:id/status` | Activate or deactivate a user |
 
 ## Authentication
 
@@ -349,7 +358,15 @@ Supported query parameters:
 | `limit` | Items per page (default: 10, maximum: 100) |
 | `status` | Filter by incident status |
 | `priority` | Filter by incident priority |
-| `search` | Search in incident title and description |
+| `search` | Search in incident title and description (up to 100 characters; `%` and `_` are literal) |
+| `assignedTo` | Only incidents assigned to this technician ID |
+| `unassigned` | `true` for incidents without a technician (not with `assignedTo`) |
+| `createdFrom` | Created at or after this ISO 8601 date (inclusive) |
+| `createdTo` | Created before this ISO 8601 date (exclusive) |
+| `sortBy` | `created_at` (default), `updated_at` or `priority` (critical first) |
+| `order` | `desc` (default) or `asc` |
+
+Invalid values return `400`. Filters never widen access: regular users only see the incidents they created, and `/incidents/assigned` is always limited to the authenticated technician.
 
 The response includes the incident data and pagination metadata:
 
