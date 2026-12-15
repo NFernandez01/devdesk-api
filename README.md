@@ -356,6 +356,22 @@ The response includes the incident data and pagination metadata:
 }
 ```
 
+## Rate Limiting
+
+Login and registration are protected against brute-force attacks and mass account creation:
+
+| Endpoint | Limit |
+|---|---|
+| `POST /auth/login` | 10 attempts per IP every 15 minutes |
+| `POST /auth/login` | 5 failed attempts per email every 15 minutes (reset after a successful login) |
+| `POST /auth/register` | 5 attempts per IP per hour |
+
+When a limit is exceeded the API responds with `429 Too Many Requests` and a `Retry-After` header (seconds).
+
+Counters are stored in PostgreSQL (`auth_rate_limits`) instead of memory, because AWS Lambda can run several instances at once and each one loses its memory when it restarts. On Lambda, the client IP is taken from API Gateway (`requestContext.http.sourceIp`); the `X-Forwarded-For` header is ignored because clients can forge it.
+
+Limits are configured in `src/config/rate-limits.js`.
+
 ## User Roles and Permissions
 
 | Role | Permissions |
@@ -387,6 +403,7 @@ Main entities:
 - `incidents` — IT support incidents and assignments.
 - `incident_history` — Audit history of incident status changes.
 - `refresh_sessions` — Refresh token sessions and rotation tracking.
+- `auth_rate_limits` — Rate limiting counters for login and registration.
 - `schema_migrations` — Migrations applied by dbmate.
 
 The schema includes foreign keys, check constraints, and indexes to enforce data integrity and support common queries.
