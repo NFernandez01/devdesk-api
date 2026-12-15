@@ -227,6 +227,12 @@ export const incidentService = {
       throw new AppError("Assigned user must have technician role", 400);
     }
 
+    // Un técnico desactivado no puede entrar: el incidente quedaría
+    // asignado a alguien que no puede atenderlo.
+    if (!technician.is_active) {
+      throw new AppError("Assigned technician is inactive", 400);
+    }
+
     const incident = await incidentRepository.assignTechnician(
       id,
       technicianId

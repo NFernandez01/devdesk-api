@@ -107,9 +107,9 @@ export const incidentRepository = {
 
     const values = [id];
 
-    if (filters.createdBy) {
-      query += " AND created_by = $2";
-      values.push(filters.createdBy);
+    if (filters.visibleTo) {
+      query += " AND (created_by = $2 OR assigned_to = $2)";
+      values.push(filters.visibleTo);
     }
 
     const result = await pool.query(query, values);

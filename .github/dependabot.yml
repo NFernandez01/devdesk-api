@@ -1,0 +1,9 @@
+# Las acciones de GitHub están fijadas por hash de commit (más seguro que un
+# tag, que se puede mover). Dependabot propone un PR cuando sale una versión
+# nueva, con el hash nuevo y el número de versión en el comentario.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
