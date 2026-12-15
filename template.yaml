@@ -53,6 +53,9 @@ Resources:
       Description: DevDesk Express API running on AWS Lambda
       CodeUri: .
       Handler: src/lambda.handler
+      # Techo de permisos del rol de la Lambda (lambda-permissions-boundary-policy.json):
+      # aunque se le agregue cualquier política, no puede superar esto.
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/DevDeskLambdaPermissionsBoundary
       Environment:
         Variables:
           DATABASE_URL: ""

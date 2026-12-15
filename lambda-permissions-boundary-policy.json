@@ -1,0 +1,28 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WriteOwnLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-2:970085859917:log-group:/aws/lambda/devdesk-api",
+        "arn:aws:logs:us-east-2:970085859917:log-group:/aws/lambda/devdesk-api:*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyApplicationSecrets",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": [
+        "arn:aws:ssm:us-east-2:970085859917:parameter/devdesk/prod/database-url",
+        "arn:aws:ssm:us-east-2:970085859917:parameter/devdesk/prod/jwt-secret",
+        "arn:aws:ssm:us-east-2:970085859917:parameter/devdesk/prod/refresh-rotation-secret"
+      ]
+    }
+  ]
+}
