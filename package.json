@@ -10,7 +10,9 @@
     "db:new": "dbmate --env-file .env.dbmate --env MIGRATIONS_DATABASE_URL --migrations-dir database/migrations --no-dump-schema new",
     "db:status": "dbmate --env-file .env.dbmate --env MIGRATIONS_DATABASE_URL --migrations-dir database/migrations --no-dump-schema status",
     "db:migrate": "dbmate --env-file .env.dbmate --env MIGRATIONS_DATABASE_URL --migrations-dir database/migrations --no-dump-schema --wait up",
-    "db:rollback": "dbmate --env-file .env.dbmate --env MIGRATIONS_DATABASE_URL --migrations-dir database/migrations --no-dump-schema down"
+    "db:rollback": "dbmate --env-file .env.dbmate --env MIGRATIONS_DATABASE_URL --migrations-dir database/migrations --no-dump-schema down",
+    "db:prod:status": "dbmate --env-file .env.dbmate --env PRODUCTION_DATABASE_URL --migrations-dir database/migrations --no-dump-schema status",
+    "db:prod:migrate": "dbmate --env-file .env.dbmate --env PRODUCTION_DATABASE_URL --migrations-dir database/migrations --no-dump-schema up"
   },
   "keywords": [],
   "author": "",

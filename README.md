@@ -188,6 +188,8 @@ Each migration file has a `-- migrate:up` section (applies the change) and a `--
 
 > Never edit a migration that has already been applied in production. Create a new one instead.
 
+For production migrations, rollbacks, and data recovery, see [docs/database-operations.md](docs/database-operations.md).
+
 ### 6. Start the API
 
 Development mode:
