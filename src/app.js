@@ -9,8 +9,24 @@ import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import { normalizeJsonBody } from "./middlewares/normalize-body.middleware.js";
 import swaggerSpec from "./config/swagger.js";
+import { AppError } from "./utils/app-error.js";
 
 const app = express();
+
+// No anunciar la tecnología del servidor (header X-Powered-By: Express).
+app.disable("x-powered-by");
+
+const isProduction = () => process.env.NODE_ENV === "production";
+
+// La documentación interactiva es para desarrollo: en producción no se
+// publica el mapa completo de la API.
+function onlyOutsideProduction(req, res, next) {
+  if (isProduction()) {
+    return next(new AppError("Route not found", 404));
+  }
+
+  return next();
+}
 
 // CORS for local development (npm run dev). In production, API Gateway
 // answers preflights and replaces these headers with its own CorsConfiguration
@@ -50,13 +66,14 @@ app.use(express.json({ limit: "32kb" }));
 app.use(normalizeJsonBody);
 
 // OpenAPI specification
-app.get("/api-docs.json", (req, res) => {
+app.get("/api-docs.json", onlyOutsideProduction, (req, res) => {
   return res.status(200).json(swaggerSpec);
 });
 
 // Swagger UI
 app.use(
   "/api-docs",
+  onlyOutsideProduction,
   swaggerUi.serve,
   swaggerUi.setup(swaggerSpec)
 );
@@ -73,6 +90,11 @@ app.get("/health", (req, res) => {
 app.use("/auth", requireTrustedOrigin, authRoutes);
 app.use("/incidents", incidentRoutes);
 app.use("/users", userRoutes);
+
+// Ruta inexistente: respuesta JSON como el resto de la API.
+app.use((req, res, next) => {
+  next(new AppError("Route not found", 404));
+});
 
 // Error handling
 app.use(errorMiddleware);

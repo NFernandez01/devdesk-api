@@ -76,10 +76,12 @@ export const incidentController = {
     try {
       const id = parseId(req.params.id, "incident ID");
 
+      // Admin: cualquier incidente. El resto: los que creó o los que tiene
+      // asignados (la misma regla que el historial).
       const filters =
         req.user.role === "admin"
           ? {}
-          : { createdBy: req.user.id };
+          : { visibleTo: req.user.id };
 
       const incident = await incidentService.getIncidentById(id, filters);
 

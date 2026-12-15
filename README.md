@@ -225,6 +225,8 @@ OpenAPI specification:
 
 You can use the **Authorize** button in Swagger UI to provide a JWT access token when testing protected endpoints.
 
+The documentation is available only in local development. In production (`NODE_ENV=production`) both routes return `404`, so the full API map is not public.
+
 ## API Endpoints
 
 All incident endpoints require JWT authentication.
