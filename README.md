@@ -368,13 +368,12 @@ The response includes the incident data and pagination metadata:
 
 ## CORS and Cookies
 
-Only the frontend origins listed in the `FrontendOrigins` parameter of `template.yaml` can call the API from a browser. The same list feeds API Gateway's CORS configuration (which answers preflights in production) and the `FRONTEND_ORIGINS` variable, which `/auth` uses to reject requests from any other `Origin` with `403` (CSRF protection for the refresh cookie). Production accepts HTTPS origins only; the template rejects anything else.
+Only the frontend origins listed in `template.yaml` can call the API from a browser. They appear in two places that must stay identical:
 
-To deploy with other origins:
+- `CorsConfiguration.AllowOrigins` of `DevDeskHttpApi`: API Gateway answers preflights and adds the CORS headers in production.
+- The `FRONTEND_ORIGINS` variable: `/auth` rejects any other `Origin` with `403` (CSRF protection for the refresh cookie).
 
-```bash
-sam deploy --parameter-overrides FrontendOrigins=https://app.example.com,https://other.example.com
-```
+`AllowOrigins` is a literal list on purpose: SAM does not resolve intrinsic functions such as `!Split` there, and API Gateway would silently keep its previous origins. `tests/template-origins.test.js` fails if the two lists differ, if an origin is not HTTPS, or if `AllowOrigins` uses a function.
 
 Local development does not need this: without `FRONTEND_ORIGINS`, the API allows `http://localhost:5173`. Run the frontend against the local API, not production.
 
