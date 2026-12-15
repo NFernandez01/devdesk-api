@@ -443,7 +443,7 @@ Administrative actions are recorded in `audit_logs`: creating users, changing a 
 In-app notifications are created in the same transaction as the change that causes them:
 
 - **Status change:** notifies the incident's creator and its assigned technician.
-- **Assignment:** notifies the new technician and the creator.
+- **Assignment:** notifies the new technician, the previous one (on a reassignment) and the creator.
 - Whoever made the change is never notified, and setting the same value again creates nothing.
 - Each user only sees and marks their own notifications; another user's ID returns `404`.
 - Deleting an incident or a user deletes their notifications.
@@ -513,6 +513,8 @@ npm test
 The project uses the built-in Node.js test runner with coverage reporting.
 
 The integration tests require a running PostgreSQL database with all migrations applied (`npm run db:migrate`) and the test environment configured.
+
+The tests create and delete data, so `npm test` refuses to run unless the database is local (`localhost`, `127.0.0.1` or `::1`, from `DATABASE_URL` or `DB_HOST`). A `.env` pointing at production stops the run before any connection is made. To allow another test host, such as a Docker service name, set `TEST_DATABASE_ALLOWED_HOSTS=db,other-host`.
 
 ## Author
 
