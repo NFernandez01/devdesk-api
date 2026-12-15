@@ -3,16 +3,6 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: DevDesk API - Serverless deployment on AWS
 
-Parameters:
-  FrontendOrigins:
-    Type: String
-    Description: >-
-      Comma-separated list of frontend origins allowed to call the API.
-      Used both by API Gateway CORS and by the Origin check on /auth.
-      Production must list HTTPS origins only (never localhost).
-    Default: https://devdesk-frontend.vercel.app
-    AllowedPattern: '^https://[^,\s]+(,https://[^,\s]+)*$'
-
 Globals:
   Function:
     Runtime: nodejs24.x
@@ -27,6 +17,10 @@ Globals:
         JWT_SECRET_PARAMETER: /devdesk/prod/jwt-secret
         REFRESH_ROTATION_SECRET_PARAMETER: /devdesk/prod/refresh-rotation-secret
         JWT_EXPIRES_IN: 15m
+        # Frontend origins allowed by the Origin check on /auth. Must match
+        # DevDeskHttpApi CorsConfiguration.AllowOrigins (checked by
+        # tests/template-origins.test.js). HTTPS only, never localhost.
+        FRONTEND_ORIGINS: 'https://devdesk-frontend.vercel.app'
 
 Resources:
   DevDeskHttpApi:
@@ -35,7 +29,11 @@ Resources:
       StageName: '$default'
       Description: DevDesk REST API
       CorsConfiguration:
-        AllowOrigins: !Split [",", !Ref FrontendOrigins]
+        # Literal list on purpose: SAM does not resolve intrinsic functions
+        # here (an !Split leaves API Gateway with its previous origins).
+        # Must match FRONTEND_ORIGINS above.
+        AllowOrigins:
+          - https://devdesk-frontend.vercel.app
         AllowCredentials: true
         AllowHeaders:
           - Authorization
@@ -59,7 +57,6 @@ Resources:
         Variables:
           DATABASE_URL: ""
           JWT_SECRET: ""
-          FRONTEND_ORIGINS: !Ref FrontendOrigins
       Policies:
         - Statement:
             - Effect: Allow
