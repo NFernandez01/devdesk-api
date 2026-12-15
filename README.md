@@ -366,6 +366,23 @@ The response includes the incident data and pagination metadata:
 }
 ```
 
+## Input Validation
+
+Shared rules live in `src/utils/validation.js`. Invalid input always gets a `400` with a message naming the problem, never a `500`.
+
+| Field | Rule |
+| --- | --- |
+| Incident `title` | Text, trimmed, 1 to 150 characters, no control characters |
+| Incident `description` | Text, trimmed, 1 to 5000 characters; line breaks and tabs allowed |
+| User `name` | Text, trimmed, 1 to 100 characters, no control characters |
+| `email` | Trimmed and lowercased, up to 150 characters, valid format |
+| New password (register, user creation, `set-user-password`) | At least 12 characters and at most 72 bytes, bcrypt's limit. Login does not apply these limits. |
+| IDs | Positive integer within the PostgreSQL `BIGINT` range |
+| `search` | Up to 100 characters; `%` and `_` are matched literally |
+| Request body | JSON object up to 32 KB. Malformed JSON → `400`, larger bodies → `413` |
+
+Values are stored as received after trimming; HTML is not stripped. Escaping happens when displaying (React), and the frontend's Content Security Policy adds a second layer. As a safety net, database errors caused by invalid data (text too long, number out of range, invalid format, `CHECK` violation) return `400` instead of `500` and are logged as `[INVALID INPUT]`, so the missing validation can be added.
+
 ## CORS and Cookies
 
 Only the frontend origins listed in `template.yaml` can call the API from a browser. They appear in two places that must stay identical:

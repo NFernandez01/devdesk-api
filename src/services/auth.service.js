@@ -12,6 +12,7 @@ import { JWT_OPTIONS } from "../config/jwt.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
+import { validateNewUser } from "../utils/validation.js";
 
 const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "15m";
 // Inactividad: sin usar la app durante 7 días, la sesión vence.
@@ -114,27 +115,8 @@ function sanitizeUser(user) {
 
 export const authService = {
   async register(data) {
-    const name = data.name?.trim();
-    const email = data.email?.trim().toLowerCase();
-    const password = data.password;
-
-    if (!name || !email || !password) {
-      throw new AppError(
-        "Name, email and password are required",
-        400
-      );
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new AppError("Invalid email address", 400);
-    }
-
-    if (typeof password !== "string" || password.length < 12) {
-      throw new AppError(
-        "Password must contain at least 12 characters",
-        400
-      );
-    }
+    // Mismas reglas que el alta de usuarios por un administrador.
+    const { name, email, password } = validateNewUser(data);
 
     if (!jwtSecret) {
       throw new Error("JWT_SECRET is not configured");
@@ -175,7 +157,16 @@ export const authService = {
   },
 
   async login(data) {
-    const email = data.email?.trim().toLowerCase();
+    // En el login no se aplican las reglas de contraseña nueva (largo
+    // mínimo y máximo): solo se exige que lleguen dos textos.
+    if (
+      typeof data?.email !== "string" ||
+      typeof data?.password !== "string"
+    ) {
+      throw new AppError("Email and password are required", 400);
+    }
+
+    const email = data.email.trim().toLowerCase();
     const password = data.password;
 
     if (!email || !password) {

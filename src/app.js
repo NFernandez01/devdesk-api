@@ -7,6 +7,7 @@ import userRoutes from "./routes/user.routes.js";
 import { requireTrustedOrigin } from "./middlewares/require-origin.middleware.js";
 import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
+import { normalizeJsonBody } from "./middlewares/normalize-body.middleware.js";
 import swaggerSpec from "./config/swagger.js";
 
 const app = express();
@@ -43,7 +44,10 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
+// El body más grande válido (una descripción de 5000 caracteres) entra
+// con holgura en 32 KB.
+app.use(express.json({ limit: "32kb" }));
+app.use(normalizeJsonBody);
 
 // OpenAPI specification
 app.get("/api-docs.json", (req, res) => {

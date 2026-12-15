@@ -2,6 +2,7 @@
 import { incidentRepository } from "../repositories/incident.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
+import { LIMITS, requireText } from "../utils/validation.js";
 
 const allowedPriorities = ["low", "medium", "high", "critical"];
 
@@ -14,27 +15,31 @@ const allowedStatuses = [
 
 export const incidentService = {
   async createIncident(data) {
-    if (!data.title?.trim()) {
-      throw new AppError("Title is required", 400);
-    }
+    const title = requireText(data.title, "Title", {
+      max: LIMITS.incidentTitle
+    });
 
-    if (!data.description?.trim()) {
-      throw new AppError("Description is required", 400);
-    }
+    const description = requireText(data.description, "Description", {
+      max: LIMITS.incidentDescription,
+      multiline: true
+    });
 
     if (!data.createdBy) {
       throw new AppError("CreatedBy is required", 400);
     }
 
-    const priority = data.priority || "medium";
+    const priority = data.priority ?? "medium";
 
     if (!allowedPriorities.includes(priority)) {
       throw new AppError("Invalid incident priority", 400);
     }
 
+    // Solo se guardan los campos validados, ya recortados.
     return incidentRepository.create({
-      ...data,
-      priority
+      title,
+      description,
+      priority,
+      createdBy: data.createdBy
     });
   },
 
@@ -86,6 +91,13 @@ export const incidentService = {
     const search = typeof filters.search === "string"
       ? filters.search.trim()
       : "";
+
+    if (search.length > LIMITS.search) {
+      throw new AppError(
+        `Search must not exceed ${LIMITS.search} characters`,
+        400
+      );
+    }
 
     const result = await incidentRepository.findAll({
       ...filters,

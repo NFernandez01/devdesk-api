@@ -1,6 +1,7 @@
 
 import { incidentService } from "../services/incident.service.js";
 import { AppError } from "../utils/app-error.js";
+import { parseId } from "../utils/validation.js";
 
 export const incidentController = {
   async create(req, res, next) {
@@ -73,11 +74,7 @@ export const incidentController = {
 
   async findById(req, res, next) {
     try {
-      const { id } = req.params;
-
-      if (!/^[1-9]\d*$/.test(id)) {
-        throw new AppError("Invalid incident ID", 400);
-      }
+      const id = parseId(req.params.id, "incident ID");
 
       const filters =
         req.user.role === "admin"
@@ -101,11 +98,7 @@ export const incidentController = {
 
   async findHistory(req, res, next) {
     try {
-      const { id } = req.params;
-
-      if (!/^[1-9]\d*$/.test(id)) {
-        throw new AppError("Invalid incident ID", 400);
-      }
+      const id = parseId(req.params.id, "incident ID");
 
       const history = await incidentService.getIncidentHistory(
         id,
@@ -124,11 +117,7 @@ export const incidentController = {
 
   async updateStatus(req, res, next) {
     try {
-      const { id } = req.params;
-
-      if (!/^[1-9]\d*$/.test(id)) {
-        throw new AppError("Invalid incident ID", 400);
-      }
+      const id = parseId(req.params.id, "incident ID");
 
       const { status } = req.body;
       let incident;
@@ -168,11 +157,7 @@ export const incidentController = {
         throw new AppError("You are not authorized to update incident priority", 403);
       }
 
-      const { id } = req.params;
-
-      if (!/^[1-9]\d*$/.test(id)) {
-        throw new AppError("Invalid incident ID", 400);
-      }
+      const id = parseId(req.params.id, "incident ID");
 
       const incident = await incidentService.updateIncidentPriority(
         id,
@@ -195,20 +180,8 @@ export const incidentController = {
         throw new AppError("You are not authorized to assign technicians", 403);
       }
 
-      const { id } = req.params;
-      const { technicianId } = req.body;
-
-      if (!/^[1-9]\d*$/.test(id)) {
-        throw new AppError("Invalid incident ID", 400);
-      }
-
-      if (
-        technicianId === undefined ||
-        technicianId === null ||
-        !/^[1-9]\d*$/.test(String(technicianId))
-      ) {
-        throw new AppError("Valid technicianId is required", 400);
-      }
+      const id = parseId(req.params.id, "incident ID");
+      const technicianId = parseId(req.body.technicianId, "technicianId");
 
       const incident = await incidentService.assignIncident(
         id,
