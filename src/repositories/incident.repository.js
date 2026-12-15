@@ -2,6 +2,15 @@
 import { pool } from "../config/database.js";
 import { escapeLikePattern } from "../utils/validation.js";
 
+// Columnas del incidente más los nombres de quien lo creó y del técnico
+// asignado. Se usan subconsultas (no JOIN) para que los filtros y el orden
+// sigan refiriéndose solo a columnas de "incidents", sin ambigüedad.
+const SELECT_WITH_NAMES = `
+  incidents.*,
+  (SELECT name FROM users WHERE users.id = incidents.created_by) AS created_by_name,
+  (SELECT name FROM users WHERE users.id = incidents.assigned_to) AS assigned_to_name
+`;
+
 export const incidentRepository = {
   async create(data) {
     const query = `
@@ -110,7 +119,7 @@ export const incidentRepository = {
 
     const dataResult = await pool.query(
       `
-        SELECT *
+        SELECT ${SELECT_WITH_NAMES}
         FROM incidents
         ${whereClause}
         ORDER BY ${orderBy}
@@ -128,7 +137,7 @@ export const incidentRepository = {
 
   async findById(id, filters = {}) {
     let query = `
-      SELECT *
+      SELECT ${SELECT_WITH_NAMES}
       FROM incidents
       WHERE id = $1
     `;

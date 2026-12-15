@@ -197,3 +197,21 @@ test("Filters never widen what a user or technician can see", async () => {
   const tech1Critical = await get(`/incidents/assigned?search=${marker}&priority=critical`, tokens.tech1);
   assert.deepEqual(titles(tech1Critical.body), ["b"]);
 });
+
+test("List and detail responses include creator and technician names", async () => {
+  const list = await get(`/incidents?search=${marker}&assignedTo=${ids.tech1}&sortBy=created_at&order=asc`);
+  assert.equal(list.body.data[0].created_by_name, `${marker} creator`);
+  assert.equal(list.body.data[0].assigned_to_name, `${marker} tech1`);
+
+  const unassigned = await get(`/incidents/${incidents.c}`);
+  assert.equal(unassigned.status, 200);
+  assert.equal(unassigned.body.data.created_by_name, `${marker} creator`);
+  assert.equal(unassigned.body.data.assigned_to_name, null);
+
+  const assigned = await get(`/incidents/assigned?search=${marker}`, tokens.tech1);
+  assert.ok(assigned.body.data.every((item) => item.assigned_to_name === `${marker} tech1`));
+
+  // Los nombres no agregan campos sensibles de los usuarios.
+  assert.equal(Object.hasOwn(unassigned.body.data, "email"), false);
+  assert.equal(Object.hasOwn(unassigned.body.data, "password_hash"), false);
+});
