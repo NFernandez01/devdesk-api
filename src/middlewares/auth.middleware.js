@@ -1,6 +1,7 @@
 ﻿import jwt from "jsonwebtoken";
 
 import { jwtSecret } from "../config/secrets.js";
+import { JWT_OPTIONS } from "../config/jwt.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -24,7 +25,12 @@ export async function authenticateToken(req, res, next) {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    payload = jwt.verify(token, jwtSecret);
+    // Solo se aceptan tokens HS256 emitidos por esta API para el frontend.
+    payload = jwt.verify(token, jwtSecret, {
+      algorithms: [JWT_OPTIONS.algorithm],
+      issuer: JWT_OPTIONS.issuer,
+      audience: JWT_OPTIONS.audience
+    });
   } catch (error) {
     return next(new AppError("Invalid or expired token", 401));
   }

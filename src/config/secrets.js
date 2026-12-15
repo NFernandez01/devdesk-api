@@ -39,17 +39,35 @@ async function loadSecret(environmentVariable, parameterVariable) {
   return value;
 }
 
+// Un secreto corto se puede adivinar por fuerza bruta: con un JWT_SECRET
+// débil, cualquiera podría firmar tokens válidos. Se exige un mínimo al
+// arrancar para que el error aparezca en el deploy y no en producción.
+const MIN_SECRET_LENGTH = 32;
+
+function requireStrongSecret(name, value) {
+  if (value && value.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      `${name} must contain at least ${MIN_SECRET_LENGTH} characters`
+    );
+  }
+
+  return value;
+}
+
 export const databaseUrl = await loadSecret(
   "DATABASE_URL",
   "DATABASE_URL_PARAMETER"
 );
 
-export const jwtSecret = await loadSecret(
+export const jwtSecret = requireStrongSecret(
   "JWT_SECRET",
-  "JWT_SECRET_PARAMETER"
+  await loadSecret("JWT_SECRET", "JWT_SECRET_PARAMETER")
 );
 
-export const refreshRotationSecret = await loadSecret(
+export const refreshRotationSecret = requireStrongSecret(
   "REFRESH_ROTATION_SECRET",
-  "REFRESH_ROTATION_SECRET_PARAMETER"
+  await loadSecret(
+    "REFRESH_ROTATION_SECRET",
+    "REFRESH_ROTATION_SECRET_PARAMETER"
+  )
 );

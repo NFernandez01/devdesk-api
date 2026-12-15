@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 
 import app from "../src/app.js";
 import { pool } from "../src/config/database.js";
+import { JWT_OPTIONS } from "../src/config/jwt.js";
 
 let server;
 let baseUrl;
@@ -60,7 +61,7 @@ before(async () => {
       role: firstUser.role
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 
   // Usuario normal 2.
@@ -78,7 +79,7 @@ before(async () => {
       role: secondUser.role
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 
   // Administrador temporal.
@@ -96,7 +97,7 @@ before(async () => {
       role: admin.role
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 
   // Técnico temporal 1.
@@ -114,7 +115,7 @@ before(async () => {
       role: "technician"
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 
   // Técnico temporal 2.
@@ -132,7 +133,7 @@ before(async () => {
       role: "technician"
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 
   // Iniciamos Express en un puerto disponible.

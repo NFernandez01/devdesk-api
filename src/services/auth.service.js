@@ -8,12 +8,19 @@ import {
 } from "node:crypto";
 
 import { jwtSecret, refreshRotationSecret } from "../config/secrets.js";
+import { JWT_OPTIONS } from "../config/jwt.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
 
 const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "15m";
+// Inactividad: sin usar la app durante 7 días, la sesión vence.
 const REFRESH_TOKEN_TTL_DAYS = 7;
+// Duración máxima: aunque se use todos los días, a los 30 días del login
+// hay que volver a ingresar la contraseña.
+const SESSION_MAX_LIFETIME_DAYS = 30;
+// Proporción de logins/refresh que aprovechan para borrar sesiones vencidas.
+const SESSION_CLEANUP_PROBABILITY = 0.01;
 
 function generateAccessToken(user) {
   if (!jwtSecret) {
@@ -27,7 +34,10 @@ function generateAccessToken(user) {
     },
     jwtSecret,
     {
-      expiresIn: ACCESS_TOKEN_EXPIRES_IN
+      expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+      algorithm: JWT_OPTIONS.algorithm,
+      issuer: JWT_OPTIONS.issuer,
+      audience: JWT_OPTIONS.audience
     }
   );
 }
@@ -52,14 +62,29 @@ function hashRefreshToken(token) {
     .digest("hex");
 }
 
+function daysFromNow(days) {
+  const date = new Date();
+
+  date.setDate(date.getDate() + days);
+
+  return date;
+}
+
 function getRefreshTokenExpiration() {
-  const expiration = new Date();
+  return daysFromNow(REFRESH_TOKEN_TTL_DAYS);
+}
 
-  expiration.setDate(
-    expiration.getDate() + REFRESH_TOKEN_TTL_DAYS
-  );
+async function cleanupExpiredSessionsSometimes() {
+  if (Math.random() >= SESSION_CLEANUP_PROBABILITY) {
+    return;
+  }
 
-  return expiration;
+  try {
+    await refreshSessionRepository.deleteExpired();
+  } catch (error) {
+    // La limpieza es de mantenimiento: si falla, no debe romper el login.
+    console.error("Expired refresh session cleanup failed:", error);
+  }
 }
 
 async function createRefreshSession(userId) {
@@ -69,8 +94,11 @@ async function createRefreshSession(userId) {
     userId,
     familyId: randomUUID(),
     tokenHash: hashRefreshToken(refreshToken),
-    expiresAt: getRefreshTokenExpiration()
+    expiresAt: getRefreshTokenExpiration(),
+    absoluteExpiresAt: daysFromNow(SESSION_MAX_LIFETIME_DAYS)
   });
+
+  await cleanupExpiredSessionsSometimes();
 
   return refreshToken;
 }
@@ -218,6 +246,10 @@ export const authService = {
       result.status !== "replayed"
     ) {
       throw new AppError("Invalid or expired refresh token", 401);
+    }
+
+    if (result.status === "rotated") {
+      await cleanupExpiredSessionsSometimes();
     }
 
     if (result.session.token_hash !== newRefreshTokenHash) {
