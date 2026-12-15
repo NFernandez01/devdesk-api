@@ -23,21 +23,13 @@ export const incidentController = {
 
   async findAll(req, res, next) {
     try {
-      const filters = {
-        // Parámetros permitidos de búsqueda.
-        page: req.query.page,
-        limit: req.query.limit,
-        status: req.query.status,
-        priority: req.query.priority,
-        search: req.query.search,
+      // El usuario nunca puede ampliar su alcance de acceso: el admin ve
+      // todo; el resto, solo los incidentes que creó.
+      const scope = req.user.role === "admin"
+        ? {}
+        : { scopeCreatedBy: req.user.id };
 
-        // El usuario nunca puede modificar su alcance de acceso.
-        ...(req.user.role === "admin"
-          ? {}
-          : { createdBy: req.user.id })
-      };
-
-      const result = await incidentService.getAllIncidents(filters);
+      const result = await incidentService.getAllIncidents(req.query, scope);
 
       return res.status(200).json({
         success: true,
@@ -58,14 +50,18 @@ export const incidentController = {
         );
       }
 
-      const incidents = await incidentService.getAssignedIncidents(
-        req.user.id
+      // Mismos filtros que el listado general, siempre limitado a los
+      // incidentes asignados al técnico autenticado.
+      const result = await incidentService.getAllIncidents(
+        { ...req.query, assignedTo: undefined, unassigned: undefined },
+        { scopeAssignedTo: req.user.id }
       );
 
       return res.status(200).json({
         success: true,
-        total: incidents.length,
-        data: incidents
+        total: result.pagination.totalItems,
+        data: result.data,
+        pagination: result.pagination
       });
     } catch (error) {
       next(error);

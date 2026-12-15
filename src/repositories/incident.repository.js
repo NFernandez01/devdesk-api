@@ -31,30 +31,52 @@ export const incidentRepository = {
     const conditions = [];
     const values = [];
 
-    // Restricción de acceso: incidentes creados por el usuario.
-    if (filters.createdBy) {
-      values.push(filters.createdBy);
-      conditions.push(`created_by = $${values.length}`);
+    // Agrega una condición: cada "?" se reemplaza por el parámetro nuevo.
+    const add = (sql, value) => {
+      values.push(value);
+      conditions.push(sql.replaceAll("?", `$${values.length}`));
+    };
+
+    // Alcance de acceso (lo fija el controlador, no el usuario).
+    if (filters.scopeCreatedBy) {
+      add("created_by = ?", filters.scopeCreatedBy);
     }
 
-    // Filtro por estado.
+    if (filters.scopeAssignedTo) {
+      add("assigned_to = ?", filters.scopeAssignedTo);
+    }
+
+    // Filtros elegidos por el usuario.
     if (filters.status) {
-      values.push(filters.status);
-      conditions.push(`status = $${values.length}`);
+      add("status = ?", filters.status);
     }
 
-    // Filtro por prioridad.
     if (filters.priority) {
-      values.push(filters.priority);
-      conditions.push(`priority = $${values.length}`);
+      add("priority = ?", filters.priority);
+    }
+
+    if (filters.assignedTo) {
+      add("assigned_to = ?", filters.assignedTo);
+    }
+
+    if (filters.unassigned) {
+      conditions.push("assigned_to IS NULL");
+    }
+
+    if (filters.createdFrom) {
+      add("created_at >= ?", filters.createdFrom);
+    }
+
+    if (filters.createdTo) {
+      add("created_at < ?", filters.createdTo);
     }
 
     // Búsqueda parcial en título y descripción. Los comodines (% y _) que
     // escriba el usuario se escapan para buscarlos de forma literal.
     if (filters.search) {
-      values.push(`%${escapeLikePattern(filters.search)}%`);
-      conditions.push(
-        `(title ILIKE $${values.length} ESCAPE '\\' OR description ILIKE $${values.length} ESCAPE '\\')`
+      add(
+        "(title ILIKE ? ESCAPE '\\' OR description ILIKE ? ESCAPE '\\')",
+        `%${escapeLikePattern(filters.search)}%`
       );
     }
 
@@ -62,39 +84,45 @@ export const incidentRepository = {
       ? `WHERE ${conditions.join(" AND ")}`
       : "";
 
-    // Total de incidentes que coinciden con los filtros.
-    const countQuery = `
-      SELECT COUNT(*) AS total
-      FROM incidents
-      ${whereClause};
-    `;
+    const countResult = await pool.query(
+      `SELECT COUNT(*) AS total FROM incidents ${whereClause};`,
+      values
+    );
 
-    const countResult = await pool.query(countQuery, values);
     const total = Number(countResult.rows[0].total);
 
-    // Paginación.
-    const page = filters.page ?? 1;
+    // El orden sale de una lista cerrada: nunca se arma con texto del usuario.
+    const direction = filters.order === "asc" ? "ASC" : "DESC";
+
+    const orderBy = {
+      created_at: `created_at ${direction}, id ${direction}`,
+      updated_at: `updated_at ${direction}, id ${direction}`,
+      priority: `CASE priority
+          WHEN 'critical' THEN 4
+          WHEN 'high' THEN 3
+          WHEN 'medium' THEN 2
+          ELSE 1
+        END ${direction}, created_at DESC, id DESC`
+    }[filters.sortBy ?? "created_at"];
+
     const limit = filters.limit ?? 10;
-    const offset = (page - 1) * limit;
+    const offset = filters.offset ?? 0;
 
-    const paginationValues = [...values, limit, offset];
-
-    const dataQuery = `
-      SELECT *
-      FROM incidents
-      ${whereClause}
-      ORDER BY created_at DESC, id DESC
-      LIMIT $${values.length + 1}
-      OFFSET $${values.length + 2};
-    `;
-
-    const dataResult = await pool.query(dataQuery, paginationValues);
+    const dataResult = await pool.query(
+      `
+        SELECT *
+        FROM incidents
+        ${whereClause}
+        ORDER BY ${orderBy}
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2};
+      `,
+      [...values, limit, offset]
+    );
 
     return {
       data: dataResult.rows,
-      total,
-      page,
-      limit
+      total
     };
   },
 
@@ -115,19 +143,6 @@ export const incidentRepository = {
     const result = await pool.query(query, values);
 
     return result.rows[0] || null;
-  },
-
-  async findAssignedToTechnician(technicianId) {
-    const query = `
-      SELECT *
-      FROM incidents
-      WHERE assigned_to = $1
-      ORDER BY created_at DESC;
-    `;
-
-    const result = await pool.query(query, [technicianId]);
-
-    return result.rows;
   },
 
   async findHistory(id, user) {

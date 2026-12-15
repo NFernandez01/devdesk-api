@@ -117,7 +117,44 @@ router.post("/", incidentController.create);
  *         name: search
  *         schema:
  *           type: string
- *         description: Search in incident title and description.
+ *           maxLength: 100
+ *         description: Search in incident title and description (% and _ are literal).
+ *       - in: query
+ *         name: assignedTo
+ *         schema:
+ *           type: integer
+ *         description: Only incidents assigned to this technician ID.
+ *       - in: query
+ *         name: unassigned
+ *         schema:
+ *           type: boolean
+ *         description: Only incidents without a technician. Cannot be combined with assignedTo.
+ *       - in: query
+ *         name: createdFrom
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Created at or after this ISO 8601 date (inclusive).
+ *       - in: query
+ *         name: createdTo
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Created before this ISO 8601 date (exclusive).
+ *       - in: query
+ *         name: sortBy
+ *         schema:
+ *           type: string
+ *           enum: [created_at, updated_at, priority]
+ *           default: created_at
+ *         description: Sort column. Priority sorts critical > high > medium > low.
+ *       - in: query
+ *         name: order
+ *         schema:
+ *           type: string
+ *           enum: [asc, desc]
+ *           default: desc
+ *         description: Sort direction.
  *     responses:
  *       200:
  *         description: Incidents retrieved successfully
@@ -161,10 +198,46 @@ router.get("/", incidentController.findAll);
  * /incidents/assigned:
  *   get:
  *     summary: Get incidents assigned to the technician
- *     description: Returns all incidents assigned to the authenticated technician. Only users with the technician role can access this endpoint.
+ *     description: Returns a paginated list of the incidents assigned to the authenticated technician. Accepts the same filters as GET /incidents except assignedTo and unassigned. Only users with the technician role can access this endpoint.
  *     tags: [Incidents]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           maximum: 100
+ *           default: 10
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [open, in_progress, resolved, closed]
+ *       - in: query
+ *         name: priority
+ *         schema:
+ *           type: string
+ *           enum: [low, medium, high, critical]
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: sortBy
+ *         schema:
+ *           type: string
+ *           enum: [created_at, updated_at, priority]
+ *       - in: query
+ *         name: order
+ *         schema:
+ *           type: string
+ *           enum: [asc, desc]
  *     responses:
  *       200:
  *         description: Assigned incidents retrieved successfully
