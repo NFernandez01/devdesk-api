@@ -395,6 +395,10 @@ The response includes the incident data and pagination metadata:
 }
 ```
 
+## Lambda Package
+
+`sam build` packages the function with the `Makefile` (`BuildMethod: makefile` in `template.yaml`). It is an allowlist: only `src/`, `package.json`, `package-lock.json` and the production dependencies (`npm ci --omit=dev`) go into the Lambda. Tests, docs, migrations, IAM policy files, workflows and any `.env` file stay out, even when building on a machine that has a local `.env`.
+
 ## AWS Permissions
 
 Deployment roles, the Lambda's permissions and its permissions boundary are documented in [docs/aws-permissions.md](docs/aws-permissions.md). The policies live in the repository root and are applied to AWS manually.

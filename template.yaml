@@ -48,6 +48,9 @@ Resources:
 
   DevDeskFunction:
     Type: AWS::Serverless::Function
+    # El paquete lo arma el Makefile (lista blanca: src y dependencias de producción).
+    Metadata:
+      BuildMethod: makefile
     Properties:
       FunctionName: devdesk-api
       Description: DevDesk Express API running on AWS Lambda
