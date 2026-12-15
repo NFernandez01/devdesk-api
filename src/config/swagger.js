@@ -127,6 +127,17 @@ Features:
               nullable: true,
               example: "3"
             },
+            created_by_name: {
+              type: "string",
+              description: "Name of the creator (list and detail responses).",
+              example: "Ana Admin"
+            },
+            assigned_to_name: {
+              type: "string",
+              nullable: true,
+              description: "Name of the assigned technician (list and detail responses).",
+              example: "Tomás Técnico"
+            },
             created_at: {
               type: "string",
               format: "date-time"
