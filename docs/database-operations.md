@@ -8,7 +8,12 @@ Procedimientos para cambiar el esquema de DevDesk, revertir cambios y recuperar 
 | CI | Contenedor de GitHub Actions (PostgreSQL 16) | Se genera `.env.dbmate` en el workflow |
 | Producción | Neon, branch `production` (PostgreSQL 18) | `PRODUCTION_DATABASE_URL`, solo en la sesión de terminal |
 
-> La URL de producción vive en AWS Parameter Store (`/devdesk/prod/database-url`). Nunca se guarda en archivos del repositorio ni en `.env.dbmate`.
+> Producción usa **dos usuarios de base** (ver [7. Roles de base de datos](#7-roles-de-base-de-datos)), cada uno con su URL en AWS Parameter Store:
+>
+> - `/devdesk/prod/migrations-database-url`: `neondb_owner`, dueño de las tablas. **Para migraciones, rollbacks y backups.** La Lambda no puede leerlo.
+> - `/devdesk/prod/database-url`: `devdesk_app`, solo lee y escribe datos. **Lo usa la API.**
+>
+> Las URLs nunca se guardan en archivos del repositorio ni en `.env.dbmate`.
 
 ---
 
@@ -66,7 +71,7 @@ El deploy **no** ejecuta migraciones: se aplican a mano, con este procedimiento.
    ```
 
    ```powershell
-   $env:PRODUCTION_DATABASE_URL = aws ssm get-parameter --name /devdesk/prod/database-url --with-decryption --query Parameter.Value --output text --region us-east-2 --profile devdesk
+   $env:PRODUCTION_DATABASE_URL = aws ssm get-parameter --name /devdesk/prod/migrations-database-url --with-decryption --query Parameter.Value --output text --region us-east-2 --profile devdesk
    ```
 
 3. Ver qué se va a aplicar:
@@ -177,7 +182,7 @@ Para pérdidas o corrupción masivas. **Revierte TODOS los cambios posteriores**
 
 ### 4.4. Backup fuera de Neon (opcional)
 
-Para tener una copia independiente del proveedor. Requiere `pg_dump` de la **misma versión mayor que producción (18)**:
+Para tener una copia independiente del proveedor. Requiere `pg_dump` de la **misma versión mayor que producción (18)** y la URL de migraciones (`/devdesk/prod/migrations-database-url`, cargada como en 2.4): `devdesk_app` no puede leer `schema_migrations`.
 
 ```powershell
 docker run --rm -e PRODUCTION_DATABASE_URL postgres:18 sh -c 'pg_dump "$PRODUCTION_DATABASE_URL" --format=custom --no-owner' > devdesk-prod-AAAA-MM-DD.dump
@@ -209,3 +214,52 @@ docker run --rm -i -e TARGET_DATABASE_URL postgres:18 sh -c 'pg_restore --dbname
 | Fecha | Operación | Resultado |
 |---|---|---|
 | 2026-12-15 | Baseline de producción: `schema_migrations` con 000–004 | ✅ `Applied: 5, Pending: 0`. Respaldo previo: branch `backup-pre-baseline-2026-12-15` |
+
+---
+
+## 7. Roles de base de datos
+
+| Rol | Permisos | Quién lo usa | URL en Parameter Store |
+|---|---|---|---|
+| `neondb_owner` | Dueño de las tablas: cambia el esquema, crea roles | dbmate (migraciones), backups, este runbook | `/devdesk/prod/migrations-database-url` |
+| `devdesk_app` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` en las tablas de datos. Sin DDL, sin `TRUNCATE`, sin acceso a `schema_migrations`. Consultas cortadas a los 10 segundos. | La API (Lambda) | `/devdesk/prod/database-url` |
+
+**Por qué:** si alguna vez apareciera una inyección SQL o se filtrara la URL de la API, el daño queda limitado a los datos. No se podrían borrar tablas, cambiar el esquema, crear usuarios ni alterar el registro de migraciones. Además, la Lambda solo tiene permiso de IAM para leer `/devdesk/prod/database-url`, no la URL del dueño.
+
+**Tablas nuevas:** `database/roles/app-role.sql` configura *default privileges*. Toda tabla que cree una migración (ejecutada con `neondb_owner`) le da los permisos de datos a `devdesk_app` automáticamente. No hay que agregar `GRANT` en las migraciones.
+
+### 7.1. Crear el rol o cambiar su contraseña
+
+El script es idempotente: sirve para crearlo y para rotar la contraseña.
+
+1. Cargar la URL del dueño (como en 2.4) y generar una contraseña nueva sin mostrarla:
+
+   ```powershell
+   $env:APP_PASSWORD = node -e "console.log(require('crypto').randomBytes(30).toString('base64url'))"
+   ```
+
+2. Ejecutar el script con el rol dueño:
+
+   ```powershell
+   Get-Content database/roles/app-role.sql | docker run --rm -i -e PRODUCTION_DATABASE_URL -e APP_PASSWORD postgres:18 sh -c 'psql "$PRODUCTION_DATABASE_URL" -v ON_ERROR_STOP=1 -v app_password="$APP_PASSWORD" -f -'
+   ```
+
+3. Armar la URL de `devdesk_app` (mismo host y base que la del dueño, otro usuario y contraseña) y guardarla en `/devdesk/prod/database-url` con `aws ssm put-parameter --type SecureString --overwrite`.
+
+4. Reciclar la Lambda para que tome la URL nueva (lee los secretos al arrancar): cualquier cambio de configuración, por ejemplo la descripción, crea instancias nuevas.
+
+   ```powershell
+   aws lambda update-function-configuration --function-name devdesk-api --description "DevDesk Express API running on AWS Lambda (recycled AAAA-MM-DD)" --region us-east-2 --profile devdesk
+   ```
+
+5. Verificar `/health` y un login en producción. Borrar las variables: `Remove-Item Env:APP_PASSWORD, Env:PRODUCTION_DATABASE_URL`.
+
+### 7.2. Volver atrás
+
+Si la API falla con el usuario nuevo, `/devdesk/prod/database-url` conserva sus versiones anteriores. Restaurar la anterior y reciclar la Lambda:
+
+```powershell
+aws ssm get-parameter-history --name /devdesk/prod/database-url --with-decryption --region us-east-2 --profile devdesk
+```
+
+Copiar el valor de la versión anterior a un `put-parameter --overwrite` sin pegarlo en ningún chat ni archivo, y repetir el paso 4 de 7.1.
