@@ -195,6 +195,39 @@ router.get("/", incidentController.findAll);
 
 /**
  * @swagger
+ * /incidents/stats:
+ *   get:
+ *     summary: Dashboard statistics
+ *     description: Counts computed in the database, limited to what the user can see (admins all incidents, technicians the ones assigned to them, users the ones they created). Days are counted in the given time zone.
+ *     tags: [Incidents]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: days
+ *         schema:
+ *           type: integer
+ *           enum: [7, 30, 90]
+ *           default: 7
+ *         description: Period for activity and resolution time.
+ *       - in: query
+ *         name: tz
+ *         schema:
+ *           type: string
+ *           example: America/Argentina/Buenos_Aires
+ *         description: IANA time zone used to group by day (default UTC).
+ *     responses:
+ *       200:
+ *         description: Totals by status, active incidents by priority and unassigned, daily activity (created and resolved) and resolution time in hours.
+ *       400:
+ *         description: Invalid period or time zone.
+ *       401:
+ *         description: Authentication required or token invalid
+ */
+router.get("/stats", incidentController.stats);
+
+/**
+ * @swagger
  * /incidents/assigned:
  *   get:
  *     summary: Get incidents assigned to the technician
