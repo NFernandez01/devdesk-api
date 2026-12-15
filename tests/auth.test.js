@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import app from "../src/app.js";
 import { pool } from "../src/config/database.js";
+import { clearRateLimits } from "./helpers/rate-limit.js";
 
 const allowedOrigin =
   process.env.FRONTEND_ORIGIN || "http://localhost:5173";
@@ -43,6 +44,8 @@ async function request(path, options = {}) {
 }
 
 before(async () => {
+  await clearRateLimits();
+
   await new Promise((resolve) => {
     server = app.listen(0, resolve);
   });

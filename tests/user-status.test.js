@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 
 import app from "../src/app.js";
 import { pool } from "../src/config/database.js";
+import { clearRateLimits } from "./helpers/rate-limit.js";
 import { userRepository } from "../src/repositories/user.repository.js";
 
 const uniqueSuffix = crypto.randomUUID();
@@ -63,6 +64,8 @@ async function request(path, options = {}, token = adminToken) {
 }
 
 before(async () => {
+  await clearRateLimits();
+
   const admin = await createUser("Status Admin", "admin");
   const secondAdmin = await createUser("Status Second Admin", "admin");
   const user = await createUser("Status User", "user");

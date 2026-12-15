@@ -2,6 +2,11 @@
 import { Router } from "express";
 
 import { authController } from "../controllers/auth.controller.js";
+import { authRateLimits } from "../config/rate-limits.js";
+import {
+  limitByIp,
+  rejectLockedLoginEmail
+} from "../middlewares/rate-limit.middleware.js";
 
 const router = Router();
 
@@ -49,6 +54,17 @@ const router = Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       429:
+ *         description: Too many registrations from this IP (5 per hour)
+ *         headers:
+ *           Retry-After:
+ *             description: Seconds to wait before retrying
+ *             schema:
+ *               type: integer
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *       500:
  *         description: Internal server error
  *         content:
@@ -56,7 +72,11 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/register", authController.register);
+router.post(
+  "/register",
+  limitByIp(authRateLimits.registerByIp),
+  authController.register
+);
 
 /**
  * @swagger
@@ -95,6 +115,17 @@ router.post("/register", authController.register);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       429:
+ *         description: Too many login attempts (10 per IP or 5 failed per email every 15 minutes)
+ *         headers:
+ *           Retry-After:
+ *             description: Seconds to wait before retrying
+ *             schema:
+ *               type: integer
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *       500:
  *         description: Internal server error
  *         content:
@@ -102,7 +133,12 @@ router.post("/register", authController.register);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/login", authController.login);
+router.post(
+  "/login",
+  limitByIp(authRateLimits.loginByIp),
+  rejectLockedLoginEmail,
+  authController.login
+);
 
 /**
  * @swagger

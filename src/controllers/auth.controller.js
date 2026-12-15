@@ -1,5 +1,9 @@
 
 import { authService } from "../services/auth.service.js";
+import {
+  recordLoginFailure,
+  resetLoginFailures
+} from "../middlewares/rate-limit.middleware.js";
 
 const REFRESH_COOKIE_NAME = "devdesk_refresh";
 const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -84,7 +88,20 @@ export const authController = {
 
   async login(req, res, next) {
     try {
-      const result = await authService.login(req.body);
+      let result;
+
+      try {
+        result = await authService.login(req.body);
+      } catch (error) {
+        // Credenciales inválidas: cuenta como intento fallido para ese email.
+        if (error.statusCode === 401) {
+          await recordLoginFailure(req.body?.email);
+        }
+
+        throw error;
+      }
+
+      await resetLoginFailures(req.body?.email);
 
       setRefreshCookie(res, result.refreshToken);
 
