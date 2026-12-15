@@ -250,6 +250,7 @@ All incident endpoints require JWT authentication.
 |---|---|---|
 | POST | `/incidents` | Create an incident |
 | GET | `/incidents` | List incidents with pagination, filters, and search |
+| GET | `/incidents/stats` | Dashboard statistics computed in the database (`days`: 7, 30 or 90; `tz`: IANA time zone), limited to what the user can see |
 | GET | `/incidents/assigned` | List incidents assigned to the authenticated technician (same pagination and filters) |
 | GET | `/incidents/:id` | Retrieve an incident |
 | GET | `/incidents/:id/history` | Retrieve incident status history |

@@ -41,6 +41,25 @@ export const incidentController = {
     }
   },
 
+  async stats(req, res, next) {
+    try {
+      // Mismo alcance que los listados: admin todo, técnico lo asignado,
+      // usuario lo que creó.
+      const scope =
+        req.user.role === "admin"
+          ? {}
+          : req.user.role === "technician"
+            ? { scopeAssignedTo: req.user.id }
+            : { scopeCreatedBy: req.user.id };
+
+      const data = await incidentService.getStats(req.query, scope);
+
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async findAssigned(req, res, next) {
     try {
       if (req.user.role !== "technician") {

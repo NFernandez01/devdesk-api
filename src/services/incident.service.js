@@ -1,5 +1,6 @@
 
 import { incidentRepository } from "../repositories/incident.repository.js";
+import { incidentStatsRepository } from "../repositories/incident-stats.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
 import {
@@ -14,6 +15,34 @@ import {
 } from "../utils/validation.js";
 
 const allowedPriorities = ["low", "medium", "high", "critical"];
+
+// Períodos que acepta el dashboard (en días).
+const allowedStatsPeriods = ["7", "30", "90"];
+
+// Nombre de zona horaria IANA (por ejemplo, America/Argentina/Buenos_Aires).
+const TIME_ZONE_PATTERN = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/;
+
+/**
+ * Zona horaria para contar "por día". Si no viene, UTC. Se valida con el
+ * formato y con Intl, y recién después se pasa a la base como parámetro.
+ */
+function parseTimeZone(value) {
+  if (value === undefined || value === "") {
+    return "UTC";
+  }
+
+  if (typeof value !== "string" || value.length > 64 || !TIME_ZONE_PATTERN.test(value)) {
+    throw new AppError("Invalid time zone", 400);
+  }
+
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+  } catch {
+    throw new AppError("Invalid time zone", 400);
+  }
+
+  return value;
+}
 
 // Columnas por las que se puede ordenar un listado.
 const allowedSorts = ["created_at", "updated_at", "priority"];
@@ -105,6 +134,49 @@ export const incidentService = {
     return {
       data: result.data,
       pagination: buildPagination(result.total, pagination)
+    };
+  },
+
+  /**
+   * Estadísticas del dashboard calculadas en la base, siempre dentro del
+   * alcance del usuario.
+   */
+  async getStats(query = {}, scope = {}) {
+    const days = Number(parseOption(query.days, "days", allowedStatsPeriods, "7"));
+    const timeZone = parseTimeZone(query.tz);
+    const period = { days, timeZone };
+
+    const [totals, activity, resolution] = await Promise.all([
+      incidentStatsRepository.totals(scope),
+      incidentStatsRepository.activity(scope, period),
+      incidentStatsRepository.resolution(scope, period)
+    ]);
+
+    return {
+      period,
+      totals: {
+        total: totals.total,
+        open: totals.open,
+        in_progress: totals.in_progress,
+        resolved: totals.resolved,
+        closed: totals.closed
+      },
+      active: {
+        total: totals.active_total,
+        unassigned: totals.active_unassigned,
+        byPriority: {
+          critical: totals.active_critical,
+          high: totals.active_high,
+          medium: totals.active_medium,
+          low: totals.active_low
+        }
+      },
+      activity,
+      resolution: {
+        count: resolution.count,
+        averageHours: resolution.average_hours,
+        medianHours: resolution.median_hours
+      }
     };
   },
 
