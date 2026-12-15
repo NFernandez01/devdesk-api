@@ -1,6 +1,7 @@
 
 import { pool } from "../config/database.js";
 import { auditLogRepository } from "./audit-log.repository.js";
+import { notificationRepository } from "./notification.repository.js";
 import { escapeLikePattern } from "../utils/validation.js";
 
 // Columnas del incidente más los nombres de quien lo creó y del técnico
@@ -261,6 +262,15 @@ export const incidentRepository = {
             details: { from: oldStatus, to: status }
           });
         }
+
+        // Aviso al creador y al técnico asignado (no a quien lo cambió).
+        await notificationRepository.notifyIncident(client, {
+          recipientIds: [incident.created_by, incident.assigned_to],
+          actorId: changedBy,
+          type: "incident.status_changed",
+          incidentId: id,
+          data: { from: oldStatus, to: status }
+        });
       }
 
       await client.query("COMMIT");
@@ -323,6 +333,7 @@ export const incidentRepository = {
       const current = await client.query(
         `
           SELECT
+            incidents.created_by,
             incidents.assigned_to,
             (SELECT name FROM users WHERE users.id = incidents.assigned_to) AS assigned_to_name
           FROM incidents
@@ -350,9 +361,25 @@ export const incidentRepository = {
 
       const previous = current.rows[0];
 
-      if (audit && String(previous.assigned_to) !== String(technicianId)) {
-        const technician = await client.query("SELECT name FROM users WHERE id = $1;", [technicianId]);
+      if (String(previous.assigned_to) === String(technicianId)) {
+        return result.rows[0];
+      }
 
+      const technician = await client.query("SELECT name FROM users WHERE id = $1;", [technicianId]);
+
+      // Aviso al técnico nuevo y al creador (no a quien asignó).
+      await notificationRepository.notifyIncident(client, {
+        recipientIds: [technicianId, previous.created_by],
+        actorId: audit?.actorId,
+        type: "incident.assigned",
+        incidentId: id,
+        data: {
+          technicianId: String(technicianId),
+          technicianName: technician.rows[0]?.name ?? null
+        }
+      });
+
+      if (audit) {
         await auditLogRepository.record(client, audit, {
           action: "incident.assign",
           targetType: "incident",
