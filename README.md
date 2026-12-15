@@ -142,10 +142,11 @@ POSTGRES_PASSWORD=change_me
 POSTGRES_PORT=5432
 
 JWT_SECRET=change_me_with_a_secure_random_secret
-JWT_EXPIRES_IN=1h
+JWT_EXPIRES_IN=15m
+REFRESH_ROTATION_SECRET=change_me_with_another_secure_random_secret
 ```
 
-Use a strong, randomly generated JWT secret for your local environment. Never commit your `.env` file or expose production credentials.
+Use strong, randomly generated secrets (at least 32 characters; the API refuses to start with a shorter `JWT_SECRET` or `REFRESH_ROTATION_SECRET`). Never commit your `.env` file or expose production credentials.
 
 ### 4. Start PostgreSQL with Docker Compose
 
@@ -296,6 +297,15 @@ For protected endpoints, include the token in the request:
 ```http
 Authorization: Bearer YOUR_JWT_TOKEN
 ```
+
+### Token lifetimes
+
+| Token | Lifetime | Storage |
+| --- | --- | --- |
+| Access token (JWT, `HS256`, issuer `devdesk-api`, audience `devdesk-web`) | 15 minutes (`JWT_EXPIRES_IN`) | Frontend memory only |
+| Refresh token | 7 days of inactivity, and at most 30 days after login | `HttpOnly` cookie `devdesk_refresh`; the database keeps only its SHA-256 hash |
+
+`POST /auth/refresh` rotates the refresh token on every use. Reusing an old token revokes the whole session family. Thirty days after login the session ends even if it is used daily, and the user must log in again. Sessions that expired more than a day ago are deleted automatically (on about 1% of logins and refreshes).
 
 ## Example: Create an Incident
 

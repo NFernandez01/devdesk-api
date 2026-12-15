@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 
 import app from "../src/app.js";
 import { pool } from "../src/config/database.js";
+import { JWT_OPTIONS } from "../src/config/jwt.js";
 
 const uniqueSuffix = `${Date.now()}-${crypto.randomUUID()}`;
 
@@ -23,7 +24,7 @@ function createToken(id, role) {
       role
     },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 }
 

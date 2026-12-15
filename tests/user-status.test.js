@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 
 import app from "../src/app.js";
 import { pool } from "../src/config/database.js";
+import { JWT_OPTIONS } from "../src/config/jwt.js";
 import { clearRateLimits } from "./helpers/rate-limit.js";
 import { userRepository } from "../src/repositories/user.repository.js";
 
@@ -27,7 +28,7 @@ function createToken(id, role) {
   return jwt.sign(
     { sub: String(id), role },
     process.env.JWT_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m", ...JWT_OPTIONS }
   );
 }
 

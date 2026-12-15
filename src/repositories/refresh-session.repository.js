@@ -9,15 +9,17 @@ export const refreshSessionRepository = {
         user_id,
         family_id,
         token_hash,
-        expires_at
+        expires_at,
+        absolute_expires_at
       )
-      VALUES ($1, $2, $3, $4)
+      VALUES ($1, $2, $3, LEAST($4::timestamptz, $5::timestamptz), $5)
       RETURNING
         id,
         user_id,
         family_id,
         token_hash,
         expires_at,
+        absolute_expires_at,
         created_at;
     `;
 
@@ -25,7 +27,8 @@ export const refreshSessionRepository = {
       data.userId,
       data.familyId,
       data.tokenHash,
-      data.expiresAt
+      data.expiresAt,
+      data.absoluteExpiresAt
     ];
 
     const result = await pool.query(query, values);
@@ -41,6 +44,7 @@ export const refreshSessionRepository = {
         family_id,
         token_hash,
         expires_at,
+        absolute_expires_at,
         created_at,
         revoked_at,
         replaced_by_token_hash,
@@ -82,6 +86,19 @@ export const refreshSessionRepository = {
     return result.rowCount;
   },
 
+  /**
+   * Borra las sesiones que vencieron hace más de un día. Las revocadas
+   * se conservan hasta entonces para seguir detectando el reuso de tokens.
+   */
+  async deleteExpired() {
+    const result = await pool.query(`
+      DELETE FROM refresh_sessions
+      WHERE expires_at < NOW() - INTERVAL '1 day';
+    `);
+
+    return result.rowCount;
+  },
+
   async rotate(tokenHash, newSession) {
     const client = await pool.connect();
 
@@ -90,12 +107,17 @@ export const refreshSessionRepository = {
 
       const sessionResult = await client.query(
         `
-          SELECT *
+          SELECT
+            *,
+            LEAST(expires_at, absolute_expires_at) <= NOW() AS is_expired,
+            LEAST($2::timestamptz, absolute_expires_at) AS next_expires_at,
+            LEAST($2::timestamptz, absolute_expires_at) <= NOW()
+              AS next_is_expired
           FROM refresh_sessions
           WHERE token_hash = $1
           FOR UPDATE;
         `,
-        [tokenHash]
+        [tokenHash, newSession.expiresAt]
       );
 
       const session = sessionResult.rows[0];
@@ -165,7 +187,9 @@ export const refreshSessionRepository = {
         return { status: "revoked" };
       }
 
-      if (new Date(session.expires_at) <= new Date()) {
+      // Vencida por inactividad (7 días) o por la duración máxima absoluta.
+      // Si a la sesión siguiente no le quedaría tiempo, también se corta acá.
+      if (session.is_expired || session.next_is_expired) {
         await client.query(
           `
             UPDATE refresh_sessions
@@ -197,15 +221,17 @@ export const refreshSessionRepository = {
             user_id,
             family_id,
             token_hash,
-            expires_at
+            expires_at,
+            absolute_expires_at
           )
-          VALUES ($1, $2, $3, $4)
+          VALUES ($1, $2, $3, $4, $5)
           RETURNING
             id,
             user_id,
             family_id,
             token_hash,
             expires_at,
+            absolute_expires_at,
             created_at,
             revoked_at;
         `,
@@ -213,7 +239,8 @@ export const refreshSessionRepository = {
           session.user_id,
           session.family_id,
           newSession.tokenHash,
-          newSession.expiresAt
+          session.next_expires_at,
+          session.absolute_expires_at
         ]
       );
 
