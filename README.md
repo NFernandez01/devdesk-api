@@ -64,8 +64,7 @@ PostgreSQL
 ```text
 devdesk-api/
 ├── database/
-│   ├── migrations/
-│   └── schema.sql
+│   └── migrations/      # dbmate migrations (source of truth for the schema)
 ├── src/
 │   ├── config/
 │   │   ├── database.js
@@ -162,16 +161,32 @@ docker compose ps
 
 ### 5. Initialize the database
 
-For a fresh database, execute the complete schema:
+The schema is managed with [dbmate](https://github.com/amacneil/dbmate) migrations stored in `database/migrations/`.
+
+Create the dbmate environment file. It must point to your **local** database only:
 
 ```powershell
-Get-Content .\database\schema.sql -Raw |
-  docker exec -i devdesk-database psql -U devdesk -d devdesk
+Copy-Item .env.dbmate.example .env.dbmate
 ```
 
-This creates the users, incidents, and incident history tables, including their constraints and indexes.
+Then apply all pending migrations:
 
-> Run the schema initialization only when creating a fresh database. Do not execute it again over an existing schema.
+```bash
+npm run db:migrate
+```
+
+dbmate records each applied migration in the `schema_migrations` table, so running `db:migrate` again only applies the new ones.
+
+| Command | Purpose |
+|---|---|
+| `npm run db:status` | List applied and pending migrations |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:rollback` | Revert the most recent migration |
+| `npm run db:new -- <name>` | Create a new migration file |
+
+Each migration file has a `-- migrate:up` section (applies the change) and a `-- migrate:down` section (reverts it).
+
+> Never edit a migration that has already been applied in production. Create a new one instead.
 
 ### 6. Start the API
 
@@ -369,6 +384,8 @@ Main entities:
 - `users` — User accounts, credentials, and roles.
 - `incidents` — IT support incidents and assignments.
 - `incident_history` — Audit history of incident status changes.
+- `refresh_sessions` — Refresh token sessions and rotation tracking.
+- `schema_migrations` — Migrations applied by dbmate.
 
 The schema includes foreign keys, check constraints, and indexes to enforce data integrity and support common queries.
 
@@ -382,7 +399,7 @@ npm test
 
 The project uses the built-in Node.js test runner with coverage reporting.
 
-The integration tests require a running PostgreSQL database initialized with the project schema and the test environment configured.
+The integration tests require a running PostgreSQL database with all migrations applied (`npm run db:migrate`) and the test environment configured.
 
 ## Author
 

@@ -1,6 +1,6 @@
+-- Historial de cambios de estado de los incidentes.
 
-BEGIN;
-
+-- migrate:up
 CREATE TABLE incident_history (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
@@ -30,4 +30,6 @@ CREATE TABLE incident_history (
 CREATE INDEX idx_incident_history_incident_id_changed_at
     ON incident_history (incident_id, changed_at DESC);
 
-COMMIT;
+-- migrate:down
+-- ATENCIÓN: borra el historial de estados.
+DROP TABLE incident_history;

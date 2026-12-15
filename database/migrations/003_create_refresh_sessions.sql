@@ -1,5 +1,6 @@
-﻿BEGIN;
+-- Sesiones de refresh token (rotación y detección de reuso).
 
+-- migrate:up
 CREATE TABLE refresh_sessions (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
@@ -43,4 +44,6 @@ CREATE INDEX idx_refresh_sessions_family_id
 CREATE INDEX idx_refresh_sessions_expires_at
     ON refresh_sessions(expires_at);
 
-COMMIT;
+-- migrate:down
+-- ATENCIÓN: cierra todas las sesiones activas (los usuarios deberán volver a iniciar sesión).
+DROP TABLE refresh_sessions;
