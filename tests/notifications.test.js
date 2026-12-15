@@ -87,7 +87,7 @@ test("Assigning an incident notifies the technician and the creator, not the adm
   assert.equal(tech.data[0].incident_id, incidentId);
   assert.equal(tech.data[0].incident_title, `${marker} printer`);
   assert.equal(tech.data[0].actor_name, `${marker} admin`);
-  assert.deepEqual(tech.data[0].data, { technicianId: ids.tech, technicianName: `${marker} tech` });
+  assert.deepEqual(tech.data[0].data, { technicianId: ids.tech, technicianName: `${marker} tech`, previousTechnicianId: null });
   assert.equal(tech.data[0].read_at, null);
 
   assert.equal(user.unreadCount, 1);
@@ -167,4 +167,17 @@ test("Nobody can read or mark someone else's notifications", async () => {
   assert.equal((await request("/notifications?limit=500", { token: tokens.user })).status, 400);
   assert.equal((await request("/notifications?unread=yes", { token: tokens.user })).status, 400);
   assert.equal((await fetch(`${baseUrl}/notifications`)).status, 401);
+});
+
+test("Reassigning notifies the previous technician too", async () => {
+  const before = { tech: (await inbox("tech")).unreadCount, tech2: (await inbox("tech2")).unreadCount, user: (await inbox("user")).unreadCount };
+
+  await request(`/incidents/${incidentId}/assign`, { token: tokens.admin, method: "PATCH", body: { technicianId: Number(ids.tech2) } });
+
+  const tech = await inbox("tech");
+  assert.equal(tech.unreadCount, before.tech + 1);
+  assert.equal(tech.data[0].type, "incident.assigned");
+  assert.deepEqual(tech.data[0].data, { technicianId: ids.tech2, technicianName: `${marker} tech2`, previousTechnicianId: ids.tech });
+  assert.equal((await inbox("tech2")).unreadCount, before.tech2 + 1);
+  assert.equal((await inbox("user")).unreadCount, before.user + 1);
 });

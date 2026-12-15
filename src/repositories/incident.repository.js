@@ -367,15 +367,17 @@ export const incidentRepository = {
 
       const technician = await client.query("SELECT name FROM users WHERE id = $1;", [technicianId]);
 
-      // Aviso al técnico nuevo y al creador (no a quien asignó).
+      // Aviso al técnico nuevo, al anterior (si había) y al creador; nunca
+      // a quien asignó.
       await notificationRepository.notifyIncident(client, {
-        recipientIds: [technicianId, previous.created_by],
+        recipientIds: [technicianId, previous.assigned_to, previous.created_by],
         actorId: audit?.actorId,
         type: "incident.assigned",
         incidentId: id,
         data: {
           technicianId: String(technicianId),
-          technicianName: technician.rows[0]?.name ?? null
+          technicianName: technician.rows[0]?.name ?? null,
+          previousTechnicianId: previous.assigned_to === null ? null : String(previous.assigned_to)
         }
       });
 
