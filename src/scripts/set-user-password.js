@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { pool } from "../config/database.js";
+import { requireNewPassword } from "../utils/validation.js";
 
 const readline = createInterface({ input: stdin, output: stdout });
 
@@ -11,9 +12,8 @@ try {
   const email = await readline.question("Email del usuario: ");
   const password = await readline.question("Nueva contraseña: ");
 
-  if (password.length < 12) {
-    throw new Error("La contraseña debe tener al menos 12 caracteres");
-  }
+  // Mismas reglas que el registro: entre 12 caracteres y 72 bytes.
+  requireNewPassword(password);
 
   const passwordHash = await bcrypt.hash(password, 12);
 

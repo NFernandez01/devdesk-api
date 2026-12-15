@@ -1,5 +1,6 @@
 
 import { pool } from "../config/database.js";
+import { escapeLikePattern } from "../utils/validation.js";
 
 export const incidentRepository = {
   async create(data) {
@@ -48,11 +49,12 @@ export const incidentRepository = {
       conditions.push(`priority = $${values.length}`);
     }
 
-    // Búsqueda parcial en título y descripción.
+    // Búsqueda parcial en título y descripción. Los comodines (% y _) que
+    // escriba el usuario se escapan para buscarlos de forma literal.
     if (filters.search) {
-      values.push(`%${filters.search}%`);
+      values.push(`%${escapeLikePattern(filters.search)}%`);
       conditions.push(
-        `(title ILIKE $${values.length} OR description ILIKE $${values.length})`
+        `(title ILIKE $${values.length} ESCAPE '\\' OR description ILIKE $${values.length} ESCAPE '\\')`
       );
     }
 

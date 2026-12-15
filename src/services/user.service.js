@@ -3,75 +3,16 @@
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
+import { parseId, validateNewUser } from "../utils/validation.js";
 
 const ALLOWED_ROLES = ["user", "technician", "admin"];
-const MIN_PASSWORD_LENGTH = 12;
-
-function validateUserData(data) {
-  if (
-    data === null ||
-    typeof data !== "object" ||
-    Array.isArray(data)
-  ) {
-    throw new AppError("Invalid user data", 400);
-  }
-
-  if (
-    typeof data.name !== "string" ||
-    typeof data.email !== "string" ||
-    typeof data.password !== "string"
-  ) {
-    throw new AppError(
-      "Name, email and password must be strings",
-      400
-    );
-  }
-
-  const name = data.name.trim();
-  const email = data.email.trim().toLowerCase();
-  const password = data.password;
-
-  if (!name || !email || !password) {
-    throw new AppError(
-      "Name, email and password are required",
-      400
-    );
-  }
-
-  if (name.length > 100) {
-    throw new AppError("Name must not exceed 100 characters", 400);
-  }
-
-  if (
-    email.length > 150 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
-    throw new AppError("Invalid email address", 400);
-  }
-
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    throw new AppError(
-      "Password must contain at least 12 characters",
-      400
-    );
-  }
-
-  return { name, email, password };
-}
-
-function validateUserId(id) {
-  if (!/^\d+$/.test(String(id))) {
-    throw new AppError("Invalid user ID", 400);
-  }
-}
-
 export const userService = {
   async listUsers() {
     return userRepository.findAll();
   },
 
   async createUser(data) {
-    const { name, email, password } = validateUserData(data);
+    const { name, email, password } = validateNewUser(data);
 
     const role = data.role ?? "user";
 
@@ -107,7 +48,7 @@ export const userService = {
   },
 
   async updateUserRole(id, role, requesterId) {
-    validateUserId(id);
+    id = parseId(id, "user ID");
 
     if (
       typeof role !== "string" ||
@@ -144,7 +85,7 @@ export const userService = {
   },
 
   async updateUserStatus(id, isActive, requesterId) {
-    validateUserId(id);
+    id = parseId(id, "user ID");
 
     if (typeof isActive !== "boolean") {
       throw new AppError(
