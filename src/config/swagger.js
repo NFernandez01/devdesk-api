@@ -55,6 +55,10 @@ Features:
         description: "User administration (admin only)"
       },
       {
+        name: "Notifications",
+        description: "In-app notifications of the authenticated user"
+      },
+      {
         name: "Audit",
         description: "Append-only log of administrative actions (admin only)"
       }

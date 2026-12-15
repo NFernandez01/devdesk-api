@@ -267,6 +267,15 @@ All incident endpoints require JWT authentication.
 | PATCH | `/users/:id/role` | Change a user's role |
 | PATCH | `/users/:id/status` | Activate or deactivate a user |
 
+### Notifications (any authenticated user, own notifications only)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/notifications` | List my notifications, newest first (`page`, `limit` up to 50, `unread=true`), with the unread count |
+| GET | `/notifications/unread-count` | Number of unread notifications |
+| PATCH | `/notifications/:id/read` | Mark one of my notifications as read |
+| POST | `/notifications/read-all` | Mark all my notifications as read |
+
 ## Authentication
 
 DevDesk uses JWT Bearer authentication.
@@ -428,6 +437,18 @@ Administrative actions are recorded in `audit_logs`: creating users, changing a 
 - The table is append-only: a trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`, and the API's database role only has `SELECT` and `INSERT` on it.
 - Status changes by the assigned technician stay in the incident history, not in the audit log.
 - `GET /audit-logs` (admin only) lists entries with pagination and filters: `action`, `actorId`, `targetType` + `targetId`, `from`, `to`.
+
+## Notifications
+
+In-app notifications are created in the same transaction as the change that causes them:
+
+- **Status change:** notifies the incident's creator and its assigned technician.
+- **Assignment:** notifies the new technician and the creator.
+- Whoever made the change is never notified, and setting the same value again creates nothing.
+- Each user only sees and marks their own notifications; another user's ID returns `404`.
+- Deleting an incident or a user deletes their notifications.
+
+The frontend polls `GET /notifications/unread-count` while the tab is visible. Email is not sent: it would need a verified sending domain (Amazon SES).
 
 ## Rate Limiting
 
