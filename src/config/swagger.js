@@ -195,6 +195,19 @@ Features:
           }
         },
 
+        IncidentComment: {
+          type: "object",
+          properties: {
+            id: { type: "string", example: "21" },
+            incident_id: { type: "string", example: "15" },
+            author_id: { type: "string", example: "3" },
+            author_name: { type: "string", example: "Jane Technician" },
+            author_role: { type: "string", enum: ["admin", "technician", "user"] },
+            body: { type: "string", example: "Can you restart the printer and try again?" },
+            created_at: { type: "string", format: "date-time" }
+          }
+        },
+
         Pagination: {
           type: "object",
           properties: {

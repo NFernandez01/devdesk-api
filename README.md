@@ -254,6 +254,8 @@ All incident endpoints require JWT authentication.
 | GET | `/incidents/assigned` | List incidents assigned to the authenticated technician (same pagination and filters) |
 | GET | `/incidents/:id` | Retrieve an incident |
 | GET | `/incidents/:id/history` | Retrieve incident status history |
+| GET | `/incidents/:id/comments` | Retrieve the incident's conversation, oldest first |
+| POST | `/incidents/:id/comments` | Add a comment (`body`, up to 5000 characters) |
 | PATCH | `/incidents/:id/status` | Update incident status |
 | PATCH | `/incidents/:id/priority` | Update incident priority |
 | PATCH | `/incidents/:id/assign` | Assign an incident to a technician |
@@ -448,11 +450,21 @@ In-app notifications are created in the same transaction as the change that caus
 
 - **Status change:** notifies the incident's creator and its assigned technician.
 - **Assignment:** notifies the new technician, the previous one (on a reassignment) and the creator.
+- **Comment:** notifies the creator and the assigned technician, with an excerpt of the comment.
 - Whoever made the change is never notified, and setting the same value again creates nothing.
 - Each user only sees and marks their own notifications; another user's ID returns `404`.
 - Deleting an incident or a user deletes their notifications.
 
 The frontend polls `GET /notifications/unread-count` while the tab is visible. Email is not sent: it would need a verified sending domain (Amazon SES).
+
+## Incident Comments
+
+Each incident has a conversation between its creator, the assigned technician and administrators:
+
+- Only users who can see the incident can read or add comments; anyone else gets `404`, the same answer as for a missing incident.
+- Comments cannot be edited or deleted: they are part of the incident's record.
+- A closed incident keeps its conversation but rejects new comments with `409`.
+- Adding a comment updates the incident's `updated_at` and notifies the creator and the technician (never the author).
 
 ## Rate Limiting
 
@@ -500,6 +512,7 @@ Main entities:
 - `users` — User accounts, credentials, and roles.
 - `incidents` — IT support incidents and assignments.
 - `incident_history` — Audit history of incident status changes.
+- `incident_comments` — Conversation inside each incident.
 - `refresh_sessions` — Refresh token sessions and rotation tracking.
 - `auth_rate_limits` — Rate limiting counters for login and registration.
 - `schema_migrations` — Migrations applied by dbmate.
