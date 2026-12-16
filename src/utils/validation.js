@@ -7,6 +7,7 @@ export const LIMITS = Object.freeze({
   email: 150,
   incidentTitle: 150,
   incidentDescription: 5000,
+  commentBody: 5000,
   search: 100,
   passwordMinLength: 12,
   // bcrypt solo usa los primeros 72 bytes: lo que sigue se ignoraría.

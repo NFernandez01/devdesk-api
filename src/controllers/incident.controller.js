@@ -133,6 +133,36 @@ export const incidentController = {
     }
   },
 
+  async findComments(req, res, next) {
+    try {
+      const id = parseId(req.params.id, "incident ID");
+      const comments = await incidentService.getIncidentComments(id, req.user);
+
+      return res.status(200).json({
+        success: true,
+        total: comments.length,
+        data: comments
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async addComment(req, res, next) {
+    try {
+      const id = parseId(req.params.id, "incident ID");
+      const comment = await incidentService.addIncidentComment(id, req.user, req.body);
+
+      return res.status(201).json({
+        success: true,
+        message: "Comment added successfully",
+        data: comment
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async updateStatus(req, res, next) {
     try {
       const id = parseId(req.params.id, "incident ID");

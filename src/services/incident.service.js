@@ -1,5 +1,6 @@
 
 import { incidentRepository } from "../repositories/incident.repository.js";
+import { incidentCommentRepository } from "../repositories/incident-comment.repository.js";
 import { incidentStatsRepository } from "../repositories/incident-stats.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
@@ -196,6 +197,44 @@ export const incidentService = {
     }
 
     return history;
+  },
+
+  async getIncidentComments(id, user) {
+    if (!user?.id || !user?.role) {
+      throw new AppError("Authenticated user is required", 401);
+    }
+
+    const comments = await incidentCommentRepository.findByIncident(id, user);
+
+    // Inexistente o sin acceso: la misma respuesta.
+    if (comments === null) {
+      throw new AppError("Incident not found", 404);
+    }
+
+    return comments;
+  },
+
+  async addIncidentComment(id, user, data = {}) {
+    if (!user?.id || !user?.role) {
+      throw new AppError("Authenticated user is required", 401);
+    }
+
+    const body = requireText(data.body, "Comment", {
+      max: LIMITS.commentBody,
+      multiline: true
+    });
+
+    const result = await incidentCommentRepository.create(id, user, body);
+
+    if (result.error === "not_found") {
+      throw new AppError("Incident not found", 404);
+    }
+
+    if (result.error === "closed") {
+      throw new AppError("Closed incidents cannot receive comments", 409);
+    }
+
+    return result.comment;
   },
 
   async updateIncidentStatus(id, status, changedBy, audit = null) {
