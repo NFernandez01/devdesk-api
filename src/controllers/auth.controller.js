@@ -92,6 +92,19 @@ function setRefreshCookie(res, token) {
 }
 
 export const authController = {
+  async updateProfile(req, res, next) {
+    try {
+      const user = await authService.updateProfile(req.user.id, req.body);
+      return res.status(200).json({
+        success: true,
+        message: "Profile updated successfully",
+        data: user
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async register(req, res, next) {
     try {
       const result = await authService.register(req.body);

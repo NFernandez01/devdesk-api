@@ -12,7 +12,7 @@ import { JWT_OPTIONS } from "../config/jwt.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
-import { validateNewUser } from "../utils/validation.js";
+import { LIMITS, requireEmail, requireNewPassword, requireText, validateNewUser } from "../utils/validation.js";
 
 const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "15m";
 // Inactividad: sin usar la app durante 7 días, la sesión vence.
@@ -114,6 +114,48 @@ function sanitizeUser(user) {
 }
 
 export const authService = {
+  async updateProfile(userId, data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new AppError("Invalid profile data", 400);
+    }
+
+    const hasProfileData = data.name !== undefined || data.email !== undefined;
+    const name = hasProfileData ? requireText(data.name, "Name", { max: LIMITS.userName }) : null;
+    const email = hasProfileData ? requireEmail(data.email) : null;
+    const newPassword = data.newPassword === undefined ? null : requireNewPassword(data.newPassword);
+    if (!hasProfileData && !newPassword) {
+      throw new AppError("Profile data or a new password is required", 400);
+    }
+    let expectedPasswordHash = null;
+    if (newPassword) {
+      if (typeof data.currentPassword !== "string" || !data.currentPassword) {
+        throw new AppError("Current password is required", 400);
+      }
+
+      const user = await userRepository.findCredentialsById(userId);
+      if (!user || !(await bcrypt.compare(data.currentPassword, user.password_hash))) {
+        throw new AppError("Current password is incorrect", 403);
+      }
+      expectedPasswordHash = user.password_hash;
+    }
+    const passwordHash = newPassword ? await bcrypt.hash(newPassword, 12) : null;
+
+    try {
+      const updated = await userRepository.updateProfile(
+        userId, { name, email, passwordHash }, expectedPasswordHash
+      );
+      if (!updated) {
+        throw new AppError("Account changed. Please try again.", 409);
+      }
+      return { ...sanitizeUser(updated), is_active: updated.is_active };
+    } catch (error) {
+      if (error.code === "23505") {
+        throw new AppError("Email is already registered", 409);
+      }
+      throw error;
+    }
+  },
+
   async register(data) {
     // Mismas reglas que el alta de usuarios por un administrador.
     const { name, email, password } = validateNewUser(data);

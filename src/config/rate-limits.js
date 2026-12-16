@@ -21,6 +21,11 @@ export const authRateLimits = {
     prefix: "register:ip",
     limit: 5,
     windowSeconds: 60 * 60
+  },
+  profileByUser: {
+    prefix: "profile:user",
+    limit: 10,
+    windowSeconds: 15 * 60
   }
 };
 
