@@ -3,6 +3,7 @@ import { incidentService } from "../services/incident.service.js";
 import { AppError } from "../utils/app-error.js";
 import { parseId } from "../utils/validation.js";
 import { auditContext } from "../utils/audit-context.js";
+import { slaService } from "../services/sla.service.js";
 
 export const incidentController = {
   async create(req, res, next) {
@@ -30,7 +31,10 @@ export const incidentController = {
         ? {}
         : { scopeCreatedBy: req.user.id };
 
-      const result = await incidentService.getAllIncidents(req.query, scope);
+      const result = await incidentService.getAllIncidents(req.query, {
+        ...scope,
+        currentUserId: req.user.id
+      });
 
       return res.status(200).json({
         success: true,
@@ -61,6 +65,29 @@ export const incidentController = {
     }
   },
 
+  /**
+   * Contadores de las colas de trabajo. Admin: todos los incidentes;
+   * técnico: los asignados a él. Un usuario común no trabaja colas.
+   */
+  async queues(req, res, next) {
+    try {
+      if (req.user.role !== "admin" && req.user.role !== "technician") {
+        throw new AppError("Only administrators and technicians can access work queues", 403);
+      }
+
+      const scope = req.user.role === "technician" ? { scopeAssignedTo: req.user.id } : {};
+
+      // Antes de contar, revisar si algo venció (como mucho una vez por minuto).
+      await slaService.maybeSweepAlerts();
+
+      const data = await incidentService.getQueueCounts(scope, req.user.id);
+
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   async findAssigned(req, res, next) {
     try {
       if (req.user.role !== "technician") {
@@ -74,7 +101,7 @@ export const incidentController = {
       // incidentes asignados al técnico autenticado.
       const result = await incidentService.getAllIncidents(
         { ...req.query, assignedTo: undefined, unassigned: undefined },
-        { scopeAssignedTo: req.user.id }
+        { scopeAssignedTo: req.user.id, currentUserId: req.user.id }
       );
 
       return res.status(200).json({

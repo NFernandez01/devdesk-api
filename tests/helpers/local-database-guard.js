@@ -44,3 +44,9 @@ if (!LOCAL_HOSTS.has(host) && !extraHosts.includes(host)) {
   );
   process.exit(1);
 }
+
+// Los avisos de vencimiento del SLA se buscan solos al consultar avisos o
+// colas. En los tests se apagan: un barrido en medio de otro archivo de
+// tests podría avisar de incidentes ajenos. tests/sla.test.js lo llama
+// directamente.
+process.env.SLA_ALERTS_AUTO ??= "false";

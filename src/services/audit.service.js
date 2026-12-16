@@ -18,7 +18,7 @@ export const auditService = {
     const filters = {
       action: parseOption(query.action, "action", AUDIT_ACTIONS),
       actorId: optionalId(query.actorId, "actorId"),
-      targetType: parseOption(query.targetType, "targetType", ["user", "incident"]),
+      targetType: parseOption(query.targetType, "targetType", ["user", "incident", "sla_policy"]),
       targetId: optionalId(query.targetId, "targetId"),
       from: parseDateTime(query.from, "from"),
       to: parseDateTime(query.to, "to")

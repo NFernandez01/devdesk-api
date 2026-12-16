@@ -1,4 +1,5 @@
 import { pool } from "../config/database.js";
+import { QUEUES, queueSql, slaSql } from "../utils/sla.js";
 
 /**
  * Condición de alcance sobre la tabla "incidents" (alias i). El admin ve
@@ -127,6 +128,64 @@ export const incidentStatsRepository = {
           ROUND((PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM elapsed)) / 3600)::numeric, 1)::float AS median_hours
         FROM first_resolution
         WHERE resolved_at >= (((NOW() AT TIME ZONE $1)::date - ($2::int - 1))::timestamp AT TIME ZONE $1);
+      `,
+      values
+    );
+
+    return result.rows[0];
+  },
+
+  /**
+   * Cumplimiento del SLA en el período (objetivos cumplidos dentro del
+   * período: a tiempo sobre el total) y estado actual de los activos.
+   */
+  async sla(scope, { days, timeZone }) {
+    const values = [timeZone, days];
+    const where = scopeClause(scope, values);
+    const sla = slaSql("i.");
+
+    const result = await pool.query(
+      `
+        WITH bounds AS (
+          SELECT (((NOW() AT TIME ZONE $1)::date - ($2::int - 1))::timestamp AT TIME ZONE $1) AS since
+        )
+        SELECT
+          COUNT(*) FILTER (WHERE i.first_responded_at >= b.since)::int AS responded,
+          COUNT(*) FILTER (
+            WHERE i.first_responded_at >= b.since AND i.first_responded_at <= i.first_response_due_at
+          )::int AS responded_in_time,
+          COUNT(*) FILTER (WHERE i.resolved_at >= b.since)::int AS resolved,
+          COUNT(*) FILTER (
+            WHERE i.resolved_at >= b.since AND i.resolved_at <= i.resolution_due_at
+          )::int AS resolved_in_time,
+          COUNT(*) FILTER (WHERE ${sla.overdue})::int AS overdue,
+          COUNT(*) FILTER (WHERE ${sla.atRisk})::int AS at_risk
+        FROM incidents i
+        CROSS JOIN bounds b
+        WHERE ${where};
+      `,
+      values
+    );
+
+    return result.rows[0];
+  },
+
+  /**
+   * Cuántos incidentes hay en cada cola de trabajo, dentro del alcance.
+   */
+  async queueCounts(scope, userId) {
+    const values = [];
+    const where = scopeClause(scope, values);
+
+    const columns = QUEUES.map(
+      (queue) => `COUNT(*) FILTER (WHERE ${queueSql(queue, userId, values, "i.")})::int AS ${queue}`
+    );
+
+    const result = await pool.query(
+      `
+        SELECT ${columns.join(",\n          ")}
+        FROM incidents i
+        WHERE ${where};
       `,
       values
     );

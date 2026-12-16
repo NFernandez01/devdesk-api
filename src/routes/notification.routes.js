@@ -12,7 +12,7 @@ router.use(authenticateToken);
  * /notifications:
  *   get:
  *     summary: My notifications
- *     description: In-app notifications of the authenticated user (status changes and assignments of incidents they created or are assigned to), newest first.
+ *     description: In-app notifications of the authenticated user (status changes, assignments, comments and SLA alerts of incidents they created or are assigned to; administrators also get SLA breaches and due-soon alerts of unassigned incidents), newest first.
  *     tags: [Notifications]
  *     security:
  *       - bearerAuth: []

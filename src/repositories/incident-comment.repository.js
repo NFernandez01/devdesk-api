@@ -108,10 +108,20 @@ export const incidentCommentRepository = {
         [inserted.rows[0].id]
       );
 
-      // Un comentario es actividad en el incidente.
+      // Un comentario es actividad en el incidente. Si lo escribe alguien
+      // que no es el creador, cuenta como primera respuesta del SLA.
       await client.query(
-        "UPDATE incidents SET updated_at = NOW() WHERE id = $1;",
-        [incidentId]
+        `
+          UPDATE incidents
+          SET
+            updated_at = NOW(),
+            first_responded_at = CASE
+              WHEN first_responded_at IS NULL AND created_by <> $2::BIGINT THEN NOW()
+              ELSE first_responded_at
+            END
+          WHERE id = $1;
+        `,
+        [incidentId, user.id]
       );
 
       await notificationRepository.notifyIncident(client, {

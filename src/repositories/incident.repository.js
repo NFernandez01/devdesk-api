@@ -3,6 +3,7 @@ import { pool } from "../config/database.js";
 import { auditLogRepository } from "./audit-log.repository.js";
 import { notificationRepository } from "./notification.repository.js";
 import { escapeLikePattern } from "../utils/validation.js";
+import { queueSql, slaSql } from "../utils/sla.js";
 
 // Columnas del incidente más los nombres de quien lo creó y del técnico
 // asignado. Se usan subconsultas (no JOIN) para que los filtros y el orden
@@ -15,6 +16,8 @@ const SELECT_WITH_NAMES = `
 
 export const incidentRepository = {
   async create(data) {
+    // Los vencimientos del SLA los completa la base (trigger
+    // incidents_set_sla_due) con la política de la prioridad.
     const query = `
       INSERT INTO incidents (
         title,
@@ -74,6 +77,11 @@ export const incidentRepository = {
       conditions.push("assigned_to IS NULL");
     }
 
+    // Cola de trabajo (ver utils/sla.js).
+    if (filters.queue) {
+      conditions.push(queueSql(filters.queue, filters.currentUserId, values));
+    }
+
     if (filters.createdFrom) {
       add("created_at >= ?", filters.createdFrom);
     }
@@ -113,7 +121,10 @@ export const incidentRepository = {
           WHEN 'high' THEN 3
           WHEN 'medium' THEN 2
           ELSE 1
-        END ${direction}, created_at DESC, id DESC`
+        END ${direction}, created_at DESC, id DESC`,
+      // Próximo vencimiento pendiente; los que no tienen (resueltos o
+      // cerrados) van al final.
+      sla_due: `${slaSql().nextDue} ${direction} NULLS LAST, id ${direction}`
     }[filters.sortBy ?? "created_at"];
 
     const limit = filters.limit ?? 10;
@@ -226,17 +237,35 @@ export const incidentRepository = {
 
       const oldStatus = incident.status;
 
-      const updateResult = await client.query(
-        `
-          UPDATE incidents
-          SET
-            status = $1,
-            updated_at = NOW()
-          WHERE id = $2
-          RETURNING *;
-        `,
-        [status, id]
-      );
+      // SLA: la primera acción de alguien que no es el creador (o resolver
+      // o cerrar) es la primera respuesta. Resolver o cerrar cumple la
+      // resolución; reabrir la vuelve a poner en curso.
+      const updateResult = oldStatus === status
+        ? await client.query(
+          "UPDATE incidents SET updated_at = NOW() WHERE id = $1 RETURNING *;",
+          [id]
+        )
+        : await client.query(
+          `
+            UPDATE incidents
+            SET
+              status = $1::VARCHAR,
+              updated_at = NOW(),
+              first_responded_at = CASE
+                WHEN first_responded_at IS NULL
+                  AND (created_by <> $3::BIGINT OR $1::VARCHAR IN ('resolved', 'closed'))
+                THEN NOW()
+                ELSE first_responded_at
+              END,
+              resolved_at = CASE
+                WHEN $1::VARCHAR IN ('resolved', 'closed') THEN COALESCE(resolved_at, NOW())
+                ELSE NULL
+              END
+            WHERE id = $2
+            RETURNING *;
+          `,
+          [status, id, changedBy]
+        );
 
       const updatedIncident = updateResult.rows[0];
 
@@ -299,15 +328,33 @@ export const incidentRepository = {
         return null;
       }
 
+      // Con otra prioridad cambian los vencimientos (siempre contados desde
+      // la creación) y se vuelven a evaluar las alertas.
+      const changed = current.rows[0].priority !== priority;
+
       const result = await client.query(
-        `
-          UPDATE incidents
-          SET
-            priority = $1,
-            updated_at = NOW()
-          WHERE id = $2
-          RETURNING *;
-        `,
+        changed
+          ? `
+            UPDATE incidents i
+            SET
+              priority = $1,
+              updated_at = NOW(),
+              first_response_due_at = i.created_at + make_interval(mins => p.first_response_minutes),
+              resolution_due_at = i.created_at + make_interval(mins => p.resolution_minutes),
+              first_response_alert = NULL,
+              resolution_alert = NULL
+            FROM sla_policies p
+            WHERE i.id = $2 AND p.priority = $1
+            RETURNING i.*;
+          `
+          : `
+            UPDATE incidents
+            SET
+              priority = $1,
+              updated_at = NOW()
+            WHERE id = $2
+            RETURNING *;
+          `,
         [priority, id]
       );
 

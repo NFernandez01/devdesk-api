@@ -130,6 +130,12 @@ router.post("/", incidentController.create);
  *           type: boolean
  *         description: Only incidents without a technician. Cannot be combined with assignedTo.
  *       - in: query
+ *         name: queue
+ *         schema:
+ *           type: string
+ *           enum: [mine, unassigned, critical, pending, overdue, at_risk]
+ *         description: "Work queue (active incidents only): mine = assigned to me, unassigned, critical, pending = waiting for a first response, overdue = an SLA target is past due, at_risk = an SLA target is in the last 25% of its time."
+ *       - in: query
  *         name: createdFrom
  *         schema:
  *           type: string
@@ -145,9 +151,9 @@ router.post("/", incidentController.create);
  *         name: sortBy
  *         schema:
  *           type: string
- *           enum: [created_at, updated_at, priority]
+ *           enum: [created_at, updated_at, priority, sla_due]
  *           default: created_at
- *         description: Sort column. Priority sorts critical > high > medium > low.
+ *         description: Sort column. Priority sorts critical > high > medium > low. sla_due sorts by the next pending SLA due date (resolved and closed last).
  *       - in: query
  *         name: order
  *         schema:
@@ -228,6 +234,35 @@ router.get("/stats", incidentController.stats);
 
 /**
  * @swagger
+ * /incidents/queues:
+ *   get:
+ *     summary: Work queue counters
+ *     description: Number of incidents in each work queue. Administrators count all incidents; technicians, the ones assigned to them. Also checks for SLA targets that became due soon or overdue and sends the alerts (at most once a minute).
+ *     tags: [Incidents]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Counters by queue.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/QueueCounts'
+ *       401:
+ *         description: Authentication required or token invalid
+ *       403:
+ *         description: Only administrators and technicians have work queues
+ */
+router.get("/queues", incidentController.queues);
+
+/**
+ * @swagger
  * /incidents/assigned:
  *   get:
  *     summary: Get incidents assigned to the technician
@@ -262,10 +297,15 @@ router.get("/stats", incidentController.stats);
  *         schema:
  *           type: string
  *       - in: query
+ *         name: queue
+ *         schema:
+ *           type: string
+ *           enum: [mine, unassigned, critical, pending, overdue, at_risk]
+ *       - in: query
  *         name: sortBy
  *         schema:
  *           type: string
- *           enum: [created_at, updated_at, priority]
+ *           enum: [created_at, updated_at, priority, sla_due]
  *       - in: query
  *         name: order
  *         schema:
