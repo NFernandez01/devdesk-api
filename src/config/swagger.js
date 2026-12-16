@@ -61,6 +61,10 @@ Features:
       {
         name: "Audit",
         description: "Append-only log of administrative actions (admin only)"
+      },
+      {
+        name: "SLA",
+        description: "Service level targets by priority"
       }
     ],
 
@@ -157,7 +161,64 @@ Features:
             updated_at: {
               type: "string",
               format: "date-time"
+            },
+            first_response_due_at: { type: "string", format: "date-time" },
+            resolution_due_at: { type: "string", format: "date-time" },
+            first_responded_at: { type: "string", format: "date-time", nullable: true },
+            resolved_at: { type: "string", format: "date-time", nullable: true },
+            sla: { $ref: "#/components/schemas/IncidentSla" }
+          }
+        },
+
+        SlaTarget: {
+          type: "object",
+          properties: {
+            due_at: { type: "string", format: "date-time" },
+            completed_at: { type: "string", format: "date-time", nullable: true },
+            state: {
+              type: "string",
+              enum: ["on_track", "at_risk", "breached", "met"],
+              description: "at_risk: pending, in the last 25% of its time. breached: past due, or completed late."
             }
+          }
+        },
+
+        IncidentSla: {
+          type: "object",
+          description: "SLA state computed at response time. First response is the first comment or status change by someone other than the creator; resolution is moving to resolved or closed.",
+          properties: {
+            state: {
+              type: "string",
+              enum: ["on_track", "at_risk", "breached", "met"],
+              description: "The worst of both targets."
+            },
+            overdue: { type: "boolean", description: "Active and a pending target is past due." },
+            next_due_at: { type: "string", format: "date-time", nullable: true },
+            first_response: { $ref: "#/components/schemas/SlaTarget" },
+            resolution: { $ref: "#/components/schemas/SlaTarget" }
+          }
+        },
+
+        SlaPolicy: {
+          type: "object",
+          properties: {
+            id: { type: "string", example: "1" },
+            priority: { type: "string", enum: ["low", "medium", "high", "critical"] },
+            first_response_minutes: { type: "integer", example: 60 },
+            resolution_minutes: { type: "integer", example: 240 },
+            updated_at: { type: "string", format: "date-time" }
+          }
+        },
+
+        QueueCounts: {
+          type: "object",
+          properties: {
+            mine: { type: "integer", description: "Active incidents assigned to me." },
+            unassigned: { type: "integer" },
+            critical: { type: "integer" },
+            pending: { type: "integer", description: "Active, waiting for a first response." },
+            overdue: { type: "integer" },
+            atRisk: { type: "integer", description: "Active, an SLA target due soon (not overdue yet)." }
           }
         },
 

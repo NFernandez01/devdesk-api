@@ -6,6 +6,7 @@ import authRoutes from "./routes/auth.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import slaRoutes from "./routes/sla.routes.js";
 import { requireTrustedOrigin } from "./middlewares/require-origin.middleware.js";
 import { allowedOrigins } from "./config/allowed-origins.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
@@ -94,6 +95,7 @@ app.use("/incidents", incidentRoutes);
 app.use("/users", userRoutes);
 app.use("/audit-logs", auditRoutes);
 app.use("/notifications", notificationRoutes);
+app.use("/sla", slaRoutes);
 
 // Ruta inexistente: respuesta JSON como el resto de la API.
 app.use((req, res, next) => {

@@ -4,6 +4,7 @@ import { incidentCommentRepository } from "../repositories/incident-comment.repo
 import { incidentStatsRepository } from "../repositories/incident-stats.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { AppError } from "../utils/app-error.js";
+import { QUEUES, withSla } from "../utils/sla.js";
 import {
   LIMITS,
   buildPagination,
@@ -46,7 +47,7 @@ function parseTimeZone(value) {
 }
 
 // Columnas por las que se puede ordenar un listado.
-const allowedSorts = ["created_at", "updated_at", "priority"];
+const allowedSorts = ["created_at", "updated_at", "priority", "sla_due"];
 
 const allowedStatuses = [
   "open",
@@ -77,12 +78,12 @@ export const incidentService = {
     }
 
     // Solo se guardan los campos validados, ya recortados.
-    return incidentRepository.create({
+    return withSla(await incidentRepository.create({
       title,
       description,
       priority,
       createdBy: data.createdBy
-    });
+    }));
   },
 
   /**
@@ -114,6 +115,8 @@ export const incidentService = {
       throw new AppError("createdFrom must be earlier than createdTo", 400);
     }
 
+    const queue = parseOption(query.queue, "queue", QUEUES);
+
     const sortBy = parseOption(query.sortBy, "sortBy", allowedSorts, "created_at");
     const order = parseOption(query.order, "order", ["asc", "desc"], "desc");
 
@@ -124,6 +127,7 @@ export const incidentService = {
       search,
       assignedTo,
       unassigned,
+      queue,
       createdFrom,
       createdTo,
       sortBy,
@@ -132,8 +136,10 @@ export const incidentService = {
       offset: pagination.offset
     });
 
+    const now = new Date();
+
     return {
-      data: result.data,
+      data: result.data.map((incident) => withSla(incident, now)),
       pagination: buildPagination(result.total, pagination)
     };
   },
@@ -147,11 +153,16 @@ export const incidentService = {
     const timeZone = parseTimeZone(query.tz);
     const period = { days, timeZone };
 
-    const [totals, activity, resolution] = await Promise.all([
+    const [totals, activity, resolution, sla] = await Promise.all([
       incidentStatsRepository.totals(scope),
       incidentStatsRepository.activity(scope, period),
-      incidentStatsRepository.resolution(scope, period)
+      incidentStatsRepository.resolution(scope, period),
+      incidentStatsRepository.sla(scope, period)
     ]);
+
+    // Porcentaje a tiempo con un decimal; null si no hubo nada que medir.
+    const compliance = (inTime, total) =>
+      total === 0 ? null : Math.round((inTime / total) * 1000) / 10;
 
     return {
       period,
@@ -177,12 +188,44 @@ export const incidentService = {
         count: resolution.count,
         averageHours: resolution.average_hours,
         medianHours: resolution.median_hours
+      },
+      sla: {
+        firstResponse: {
+          total: sla.responded,
+          inTime: sla.responded_in_time,
+          compliance: compliance(sla.responded_in_time, sla.responded)
+        },
+        resolution: {
+          total: sla.resolved,
+          inTime: sla.resolved_in_time,
+          compliance: compliance(sla.resolved_in_time, sla.resolved)
+        },
+        active: {
+          overdue: sla.overdue,
+          atRisk: sla.at_risk
+        }
       }
     };
   },
 
+  /**
+   * Cantidad de incidentes en cada cola, dentro del alcance del usuario.
+   */
+  async getQueueCounts(scope, userId) {
+    const counts = await incidentStatsRepository.queueCounts(scope, userId);
+
+    return {
+      mine: counts.mine,
+      unassigned: counts.unassigned,
+      critical: counts.critical,
+      pending: counts.pending,
+      overdue: counts.overdue,
+      atRisk: counts.at_risk
+    };
+  },
+
   async getIncidentById(id, filters = {}) {
-    return incidentRepository.findById(id, filters);
+    return withSla(await incidentRepository.findById(id, filters));
   },
 
   async getIncidentHistory(id, user) {
@@ -258,7 +301,7 @@ export const incidentService = {
       throw new AppError("Incident not found", 404);
     }
 
-    return incident;
+    return withSla(incident);
   },
 
   async updateAssignedIncidentStatus(id, status, technicianId) {
@@ -281,7 +324,7 @@ export const incidentService = {
       throw new AppError("Incident not found", 404);
     }
 
-    return incident;
+    return withSla(incident);
   },
 
   async updateIncidentPriority(id, priority, audit = null) {
@@ -295,7 +338,7 @@ export const incidentService = {
       throw new AppError("Incident not found", 404);
     }
 
-    return incident;
+    return withSla(incident);
   },
 
   async assignIncident(id, technicianId, audit = null) {
@@ -325,6 +368,6 @@ export const incidentService = {
       throw new AppError("Incident not found", 404);
     }
 
-    return incident;
+    return withSla(incident);
   }
 };
