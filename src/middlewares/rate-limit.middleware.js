@@ -27,9 +27,17 @@ function tooManyAttempts(res, retryAfterSeconds) {
  * Cuenta cada pedido de la IP y rechaza con 429 al superar el límite.
  */
 export function limitByIp(rule) {
+  return limitByKey(rule, (req) => getClientIp(req));
+}
+
+export function limitByUser(rule) {
+  return limitByKey(rule, (req) => req.user.id);
+}
+
+function limitByKey(rule, getKey) {
   return async (req, res, next) => {
     try {
-      const key = `${rule.prefix}:${getClientIp(req)}`;
+      const key = `${rule.prefix}:${getKey(req)}`;
       const counter = await authRateLimitRepository.hit(key, rule.windowSeconds);
 
       if (counter.hits > rule.limit) {

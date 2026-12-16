@@ -3,12 +3,60 @@ import { Router } from "express";
 
 import { authController } from "../controllers/auth.controller.js";
 import { authRateLimits } from "../config/rate-limits.js";
+import { authenticateToken } from "../middlewares/auth.middleware.js";
 import {
   limitByIp,
+  limitByUser,
   rejectLockedLoginEmail
 } from "../middlewares/rate-limit.middleware.js";
 
 const router = Router();
+
+/**
+ * @swagger
+ * /auth/profile:
+ *   patch:
+ *     summary: Update the authenticated user's profile
+ *     description: Update name and email without a password, or change the password by providing the current password. Existing sessions remain active after a password change.
+ *     tags: [Authentication]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             anyOf:
+ *               - required: [name, email]
+ *               - required: [currentPassword, newPassword]
+ *             properties:
+ *               name:
+ *                 type: string
+ *               email:
+ *                 type: string
+ *                 format: email
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *               newPassword:
+ *                 type: string
+ *                 format: password
+ *     responses:
+ *       200:
+ *         description: Updated profile
+ *       400:
+ *         description: Invalid profile data
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Incorrect current password
+ *       409:
+ *         description: Email already registered or account changed concurrently
+ *       429:
+ *         description: Too many profile update attempts
+ */
+router.patch("/profile", authenticateToken, limitByUser(authRateLimits.profileByUser), authController.updateProfile);
 
 /**
  * @swagger

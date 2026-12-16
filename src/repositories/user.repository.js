@@ -29,6 +29,27 @@ export const userRepository = {
     return result.rows[0] || null;
   },
 
+  async findCredentialsById(id) {
+    const result = await pool.query(
+      "SELECT id, password_hash FROM users WHERE id = $1 AND is_active = TRUE",
+      [id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async updateProfile(id, data, expectedPasswordHash) {
+    const result = await pool.query(
+      `UPDATE users
+       SET name = COALESCE($2, name), email = COALESCE($3, email),
+           password_hash = COALESCE($4, password_hash)
+       WHERE id = $1 AND is_active = TRUE
+         AND ($4::text IS NULL OR ($5::text IS NOT NULL AND password_hash = $5))
+       RETURNING id, name, email, role, is_active`,
+      [id, data.name, data.email, data.passwordHash, expectedPasswordHash]
+    );
+    return result.rows[0] || null;
+  },
+
   async findPage(filters = {}) {
     const conditions = [];
     const values = [];
