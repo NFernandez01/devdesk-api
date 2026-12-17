@@ -7,7 +7,7 @@ const ADMIN_LOCK_ID = 72419031;
 export const userRepository = {
   async findByEmail(email) {
     const query = `
-      SELECT id, name, email, password_hash, role, is_active
+      SELECT id, name, email, password_hash, role, is_active, locale
       FROM users
       WHERE email = $1;
     `;
@@ -19,7 +19,7 @@ export const userRepository = {
 
   async findById(id) {
     const query = `
-      SELECT id, name, email, role, is_active
+      SELECT id, name, email, role, is_active, locale
       FROM users
       WHERE id = $1;
     `;
@@ -44,8 +44,18 @@ export const userRepository = {
            password_hash = COALESCE($4, password_hash)
        WHERE id = $1 AND is_active = TRUE
          AND ($4::text IS NULL OR ($5::text IS NOT NULL AND password_hash = $5))
-       RETURNING id, name, email, role, is_active`,
+       RETURNING id, name, email, role, is_active, locale`,
       [id, data.name, data.email, data.passwordHash, expectedPasswordHash]
+    );
+    return result.rows[0] || null;
+  },
+
+  async updateLocale(id, locale) {
+    const result = await pool.query(
+      `UPDATE users SET locale = $2
+       WHERE id = $1 AND is_active = TRUE
+       RETURNING id, name, email, role, is_active, locale`,
+      [id, locale]
     );
     return result.rows[0] || null;
   },
@@ -122,16 +132,17 @@ export const userRepository = {
    */
   async create(data, audit = null) {
     const query = `
-      INSERT INTO users (name, email, password_hash, role)
-      VALUES ($1, $2, $3, $4)
-      RETURNING id, name, email, role, is_active, created_at;
+      INSERT INTO users (name, email, password_hash, role, locale)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING id, name, email, role, is_active, created_at, locale;
     `;
 
     const values = [
       data.name,
       data.email,
       data.passwordHash,
-      data.role || "user"
+      data.role || "user",
+      data.locale ?? null
     ];
 
     if (!audit) {

@@ -29,18 +29,24 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * rechaza caracteres de control. Devuelve el texto recortado.
  */
 export function requireText(value, field, { max, multiline = false } = {}) {
+  // Nombre del campo para el frontend: "Title" → "title".
+  const params = { field: field.toLowerCase() };
+
   if (typeof value !== "string") {
-    throw new AppError(`${field} is required and must be a string`, 400);
+    throw new AppError(`${field} is required and must be a string`, 400, { code: "FIELD_REQUIRED", params });
   }
 
   const text = value.trim();
 
   if (!text) {
-    throw new AppError(`${field} is required`, 400);
+    throw new AppError(`${field} is required`, 400, { code: "FIELD_REQUIRED", params });
   }
 
   if (max !== undefined && text.length > max) {
-    throw new AppError(`${field} must not exceed ${max} characters`, 400);
+    throw new AppError(`${field} must not exceed ${max} characters`, 400, {
+      code: "FIELD_TOO_LONG",
+      params: { ...params, max }
+    });
   }
 
   const forbidden = multiline
@@ -48,7 +54,7 @@ export function requireText(value, field, { max, multiline = false } = {}) {
     : SINGLE_LINE_CONTROL_CHARS;
 
   if (forbidden.test(text)) {
-    throw new AppError(`${field} contains invalid characters`, 400);
+    throw new AppError(`${field} contains invalid characters`, 400, { code: "FIELD_INVALID_CHARACTERS", params });
   }
 
   return text;
@@ -61,7 +67,7 @@ export function requireEmail(value) {
   const email = requireText(value, "Email", { max: LIMITS.email }).toLowerCase();
 
   if (!EMAIL_PATTERN.test(email)) {
-    throw new AppError("Invalid email address", 400);
+    throw new AppError("Invalid email address", 400, { code: "INVALID_EMAIL" });
   }
 
   return email;
@@ -73,21 +79,44 @@ export function requireEmail(value) {
  */
 export function requireNewPassword(value) {
   if (typeof value !== "string" || !value) {
-    throw new AppError("Password is required and must be a string", 400);
+    throw new AppError("Password is required and must be a string", 400, {
+      code: "FIELD_REQUIRED",
+      params: { field: "password" }
+    });
   }
 
   if (value.length < LIMITS.passwordMinLength) {
     throw new AppError(
       `Password must contain at least ${LIMITS.passwordMinLength} characters`,
-      400
+      400,
+      { code: "PASSWORD_TOO_SHORT", params: { min: LIMITS.passwordMinLength } }
     );
   }
 
   if (Buffer.byteLength(value, "utf8") > LIMITS.passwordMaxBytes) {
     throw new AppError(
       `Password must not exceed ${LIMITS.passwordMaxBytes} bytes`,
-      400
+      400,
+      { code: "PASSWORD_TOO_LONG", params: { max: LIMITS.passwordMaxBytes } }
     );
+  }
+
+  return value;
+}
+
+// Idiomas de la interfaz.
+export const LOCALES = Object.freeze(["es", "en"]);
+
+/**
+ * Idioma opcional de la interfaz. Devuelve undefined si no viene.
+ */
+export function parseLocale(value) {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (!LOCALES.includes(value)) {
+    throw new AppError(`Invalid locale. Allowed: ${LOCALES.join(", ")}`, 400, { code: "INVALID_LOCALE" });
   }
 
   return value;

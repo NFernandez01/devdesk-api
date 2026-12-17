@@ -34,13 +34,13 @@ function parseTimeZone(value) {
   }
 
   if (typeof value !== "string" || value.length > 64 || !TIME_ZONE_PATTERN.test(value)) {
-    throw new AppError("Invalid time zone", 400);
+    throw new AppError("Invalid time zone", 400, { code: "INVALID_TIME_ZONE" });
   }
 
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
   } catch {
-    throw new AppError("Invalid time zone", 400);
+    throw new AppError("Invalid time zone", 400, { code: "INVALID_TIME_ZONE" });
   }
 
   return value;
@@ -236,7 +236,7 @@ export const incidentService = {
     const history = await incidentRepository.findHistory(id, user);
 
     if (history === null) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return history;
@@ -251,7 +251,7 @@ export const incidentService = {
 
     // Inexistente o sin acceso: la misma respuesta.
     if (comments === null) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return comments;
@@ -270,11 +270,11 @@ export const incidentService = {
     const result = await incidentCommentRepository.create(id, user, body);
 
     if (result.error === "not_found") {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     if (result.error === "closed") {
-      throw new AppError("Closed incidents cannot receive comments", 409);
+      throw new AppError("Closed incidents cannot receive comments", 409, { code: "INCIDENT_CLOSED" });
     }
 
     return result.comment;
@@ -298,7 +298,7 @@ export const incidentService = {
     );
 
     if (!incident) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return withSla(incident);
@@ -321,7 +321,7 @@ export const incidentService = {
     );
 
     if (!incident) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return withSla(incident);
@@ -335,7 +335,7 @@ export const incidentService = {
     const incident = await incidentRepository.updatePriority(id, priority, audit);
 
     if (!incident) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return withSla(incident);
@@ -345,17 +345,17 @@ export const incidentService = {
     const technician = await userRepository.findById(technicianId);
 
     if (!technician) {
-      throw new AppError("Technician not found", 404);
+      throw new AppError("Technician not found", 404, { code: "TECHNICIAN_NOT_FOUND" });
     }
 
     if (technician.role !== "technician") {
-      throw new AppError("Assigned user must have technician role", 400);
+      throw new AppError("Assigned user must have technician role", 400, { code: "NOT_A_TECHNICIAN" });
     }
 
     // Un técnico desactivado no puede entrar: el incidente quedaría
     // asignado a alguien que no puede atenderlo.
     if (!technician.is_active) {
-      throw new AppError("Assigned technician is inactive", 400);
+      throw new AppError("Assigned technician is inactive", 400, { code: "TECHNICIAN_INACTIVE" });
     }
 
     const incident = await incidentRepository.assignTechnician(
@@ -365,7 +365,7 @@ export const incidentService = {
     );
 
     if (!incident) {
-      throw new AppError("Incident not found", 404);
+      throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
     }
 
     return withSla(incident);

@@ -54,7 +54,7 @@ export const userService = {
     const existingUser = await userRepository.findByEmail(email);
 
     if (existingUser) {
-      throw new AppError("Email is already registered", 409);
+      throw new AppError("Email is already registered", 409, { code: "EMAIL_TAKEN" });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -68,7 +68,7 @@ export const userService = {
       }, audit);
     } catch (error) {
       if (error.code === "23505") {
-        throw new AppError("Email is already registered", 409);
+        throw new AppError("Email is already registered", 409, { code: "EMAIL_TAKEN" });
       }
 
       throw error;
@@ -86,26 +86,20 @@ export const userService = {
     }
 
     if (String(id) === String(requesterId) && role !== "admin") {
-      throw new AppError(
-        "You cannot change your own administrator role",
-        403
-      );
+      throw new AppError("You cannot change your own administrator role", 403, { code: "OWN_ROLE_CHANGE" });
     }
 
     try {
       const user = await userRepository.updateRole(id, role, audit);
 
       if (!user) {
-        throw new AppError("User not found", 404);
+        throw new AppError("User not found", 404, { code: "USER_NOT_FOUND" });
       }
 
       return user;
     } catch (error) {
       if (error.code === "LAST_ADMIN") {
-        throw new AppError(
-          "The last active administrator cannot be demoted",
-          409
-        );
+        throw new AppError("The last active administrator cannot be demoted", 409, { code: "LAST_ADMIN_DEMOTE" });
       }
 
       throw error;
@@ -126,17 +120,14 @@ export const userService = {
       String(id) === String(requesterId) &&
       isActive === false
     ) {
-      throw new AppError(
-        "You cannot deactivate your own account",
-        403
-      );
+      throw new AppError("You cannot deactivate your own account", 403, { code: "OWN_ACCOUNT_DEACTIVATION" });
     }
 
     try {
       const user = await userRepository.updateStatus(id, isActive, audit);
 
       if (!user) {
-        throw new AppError("User not found", 404);
+        throw new AppError("User not found", 404, { code: "USER_NOT_FOUND" });
       }
 
       if (!isActive) {
@@ -146,10 +137,7 @@ export const userService = {
       return user;
     } catch (error) {
       if (error.code === "LAST_ACTIVE_ADMIN") {
-        throw new AppError(
-          "The last active administrator cannot be deactivated",
-          409
-        );
+        throw new AppError("The last active administrator cannot be deactivated", 409, { code: "LAST_ADMIN_DEACTIVATE" });
       }
 
       throw error;

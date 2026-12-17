@@ -129,7 +129,7 @@ export const incidentController = {
       const incident = await incidentService.getIncidentById(id, filters);
 
       if (!incident) {
-        throw new AppError("Incident not found", 404);
+        throw new AppError("Incident not found", 404, { code: "INCIDENT_NOT_FOUND" });
       }
 
       return res.status(200).json({

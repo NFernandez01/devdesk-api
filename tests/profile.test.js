@@ -76,7 +76,7 @@ test("profile changes require authentication; password changes require the curre
   const updated = await request(body);
   assert.equal(updated.status, 200);
   assert.deepEqual(updated.body.data, {
-    id: "123", name: "New Name", email: "new@example.com", role: "user", is_active: true
+    id: "123", name: "New Name", email: "new@example.com", role: "user", locale: null, is_active: true
   });
   assert.ok(await bcrypt.compare(originalPassword, user.password_hash));
 

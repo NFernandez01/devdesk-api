@@ -308,7 +308,19 @@ Features:
             },
             message: {
               type: "string",
-              example: "Invalid request"
+              description: "English text, kept as a fallback for clients that do not translate codes.",
+              example: "Email is already registered"
+            },
+            code: {
+              type: "string",
+              description: "Stable error code for clients to translate (for example EMAIL_TAKEN, INVALID_CREDENTIALS, FIELD_TOO_LONG).",
+              example: "EMAIL_TAKEN"
+            },
+            params: {
+              type: "object",
+              description: "Values the message needs, when any (for example field and max for FIELD_TOO_LONG).",
+              additionalProperties: true,
+              example: { field: "title", max: 150 }
             }
           }
         },
@@ -349,6 +361,12 @@ Features:
               type: "string",
               minLength: 12,
               example: "SecurePassword123"
+            },
+            locale: {
+              type: "string",
+              enum: ["es", "en"],
+              description: "Optional interface language chosen during sign-up.",
+              example: "es"
             }
           }
         },

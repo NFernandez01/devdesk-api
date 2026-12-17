@@ -294,7 +294,7 @@ test("Database errors caused by invalid input become 400, others stay 500", () =
   };
 
   const tooLong = run(Object.assign(new Error("value too long"), { code: "22001" }));
-  assert.deepEqual(tooLong, { code: 400, body: { success: false, message: "Invalid input" } });
+  assert.deepEqual(tooLong, { code: 400, body: { success: false, message: "Invalid input", code: "INVALID_INPUT" } });
 
   const unexpected = run(new Error("connection lost"));
   assert.equal(unexpected.code, 500);

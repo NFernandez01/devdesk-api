@@ -150,5 +150,5 @@ test("Responses do not reveal the server technology and unknown routes return JS
   const unknown = await request("/does-not-exist");
   assert.equal(unknown.status, 404);
   assert.equal(unknown.headers.get("x-powered-by"), null);
-  assert.deepEqual(await unknown.json(), { success: false, message: "Route not found" });
+  assert.deepEqual(await unknown.json(), { success: false, message: "Route not found", code: "ROUTE_NOT_FOUND" });
 });

@@ -60,6 +60,38 @@ router.patch("/profile", authenticateToken, limitByUser(authRateLimits.profileBy
 
 /**
  * @swagger
+ * /auth/preferences:
+ *   patch:
+ *     summary: Update the authenticated user's interface preferences
+ *     description: Saves the interface language so it follows the user across devices.
+ *     tags: [Authentication]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [locale]
+ *             properties:
+ *               locale:
+ *                 type: string
+ *                 enum: [es, en]
+ *     responses:
+ *       200:
+ *         description: Updated user, including locale
+ *       400:
+ *         description: Invalid locale (code INVALID_LOCALE)
+ *       401:
+ *         description: Authentication required
+ *       429:
+ *         description: Too many preference updates
+ */
+router.patch("/preferences", authenticateToken, limitByUser(authRateLimits.preferencesByUser), authController.updatePreferences);
+
+/**
+ * @swagger
  * tags:
  *   name: Authentication
  *   description: User authentication and session management

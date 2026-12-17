@@ -38,7 +38,7 @@ export const slaService = {
     const resolutionMinutes = parseMinutes(data.resolutionMinutes, "resolutionMinutes");
 
     if (resolutionMinutes < firstResponseMinutes) {
-      throw new AppError("resolutionMinutes must be greater than or equal to firstResponseMinutes", 400);
+      throw new AppError("resolutionMinutes must be greater than or equal to firstResponseMinutes", 400, { code: "SLA_RESOLUTION_BEFORE_RESPONSE" });
     }
 
     const policy = await slaPolicyRepository.update(
@@ -48,7 +48,7 @@ export const slaService = {
     );
 
     if (!policy) {
-      throw new AppError("SLA policy not found", 404);
+      throw new AppError("SLA policy not found", 404, { code: "SLA_POLICY_NOT_FOUND" });
     }
 
     return policy;

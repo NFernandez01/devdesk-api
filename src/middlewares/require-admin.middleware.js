@@ -2,7 +2,7 @@
 
 export function requireAdmin(req, res, next) {
   if (!req.user) {
-    return next(new AppError("Authentication required", 401));
+    return next(new AppError("Authentication required", 401, { code: "AUTH_REQUIRED" }));
   }
 
   if (req.user.role !== "admin") {
