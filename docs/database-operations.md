@@ -61,7 +61,11 @@ El CI aplica todas las migraciones sobre una base vacía, revierte todas, las vu
 
 ### 2.4. Aplicar en producción
 
-El deploy **no** ejecuta migraciones: se aplican a mano, con este procedimiento.
+El job de deploy (`.github/workflows/ci.yml`) aplica las migraciones pendientes **antes** de desplegar la Lambda, en cada push a `main`. Lee la URL de `/devdesk/prod/migrations-database-url` con el rol de GitHub Actions. Si la migración falla, el deploy no corre y el código anterior sigue en producción.
+
+Por eso, **mergear a `main` es tocar producción**: completar la [checklist previa](#5-checklist-antes-de-tocar-producción) antes del merge, y cuidar que la migración funcione con el código que todavía está desplegado (sección 2.5).
+
+A mano, solo para aplicar una migración fuera del pipeline o revisar el estado:
 
 1. Completar la [checklist previa](#5-checklist-antes-de-tocar-producción).
 2. Iniciar sesión en AWS y cargar la URL de producción **solo en la terminal actual**:
@@ -102,9 +106,9 @@ El código en producción y la base cambian en momentos distintos, así que **ca
 
 | Tipo de cambio | Orden |
 |---|---|
-| Agregar tabla, columna opcional o índice | 1) migración en producción → 2) merge del código que la usa |
+| Agregar tabla, columna opcional o índice | Mismo PR: el pipeline migra y después despliega |
 | Agregar columna obligatoria | Agregarla con `DEFAULT`, o en dos pasos: nullable → completar datos → `NOT NULL` |
-| Borrar o renombrar columna/tabla | Dos pasos: 1) deploy de código que ya no la usa → 2) migración que la borra |
+| Borrar o renombrar columna/tabla | Dos PRs: 1) código que ya no la usa → 2) migración que la borra |
 
 ### 2.6. Reglas
 

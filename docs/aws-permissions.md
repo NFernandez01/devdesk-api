@@ -4,7 +4,7 @@ Quién puede hacer qué en la cuenta de AWS de DevDesk. Las políticas están ve
 
 | Rol | Quién lo usa | Política | Puede |
 |---|---|---|---|
-| `DevDeskGitHubActionsDeployRole` | GitHub Actions, solo desde `main` de este repo (OIDC, `github-oidc-trust-policy.json`) | `github-actions-deploy-policy.json` | Subir el paquete a S3 y crear o ejecutar change sets del stack `devdesk-api`. Le pasa el trabajo a CloudFormation. |
+| `DevDeskGitHubActionsDeployRole` | GitHub Actions, solo desde `main` de este repo (OIDC, `github-oidc-trust-policy.json`) | `github-actions-deploy-policy.json` | Subir el paquete a S3 y crear o ejecutar change sets del stack `devdesk-api`. Le pasa el trabajo a CloudFormation. Leer `/devdesk/prod/migrations-database-url` para aplicar las migraciones antes del deploy: quien pueda cambiar el workflow en `main` puede cambiar el esquema de producción. |
 | `DevDeskCloudFormationExecutionRole` | CloudFormation (`cloudformation-trust-policy.json`) | `cloudformation-execution-policy.json` | Crear y actualizar la Lambda, la HTTP API y el rol de la Lambda, **siempre dentro del techo** |
 | `devdesk-api-DevDeskFunctionRole-*` | La Lambda (lo crea SAM) | Logs y `ssm:GetParameter` de sus 3 secretos | Escribir sus logs y leer `database-url`, `jwt-secret` y `refresh-rotation-secret` |
 
@@ -24,6 +24,10 @@ Si la Lambda necesita un permiso nuevo (por ejemplo, otro parámetro de SSM), ha
 
 ```powershell
 aws iam put-role-policy --role-name DevDeskCloudFormationExecutionRole --policy-name DevDeskCloudFormationExecutionPolicy --policy-document file://cloudformation-execution-policy.json --profile devdesk
+```
+
+```powershell
+aws iam put-role-policy --role-name DevDeskGitHubActionsDeployRole --policy-name DevDeskGitHubActionsDeployPolicy --policy-document file://github-actions-deploy-policy.json --profile devdesk
 ```
 
 Para el techo (política gestionada), crear una versión nueva y marcarla como predeterminada (se guardan hasta 5; borrar la más vieja si hace falta):

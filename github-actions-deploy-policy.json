@@ -66,6 +66,12 @@
                                          "s3:ListMultipartUploadParts"
                                      ],
                           "Resource":  "arn:aws:s3:::aws-sam-cli-managed-default-samclisourcebucket-ulgwwhtfghqf/devdesk-api/*"
+                      },
+                      {
+                          "Sid":  "ReadMigrationsDatabaseUrl",
+                          "Effect":  "Allow",
+                          "Action":  "ssm:GetParameter",
+                          "Resource":  "arn:aws:ssm:us-east-2:970085859917:parameter/devdesk/prod/migrations-database-url"
                       }
                   ]
 }
