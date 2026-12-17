@@ -9,13 +9,13 @@ export async function authenticateToken(req, res, next) {
   const authorization = req.headers.authorization;
 
   if (!authorization || !authorization.startsWith("Bearer ")) {
-    return next(new AppError("Authentication required", 401));
+    return next(new AppError("Authentication required", 401, { code: "AUTH_REQUIRED" }));
   }
 
   const token = authorization.split(" ")[1];
 
   if (!token) {
-    return next(new AppError("Invalid authentication token", 401));
+    return next(new AppError("Invalid authentication token", 401, { code: "SESSION_EXPIRED" }));
   }
 
   let payload;
@@ -32,14 +32,14 @@ export async function authenticateToken(req, res, next) {
       audience: JWT_OPTIONS.audience
     });
   } catch (error) {
-    return next(new AppError("Invalid or expired token", 401));
+    return next(new AppError("Invalid or expired token", 401, { code: "SESSION_EXPIRED" }));
   }
 
   try {
     const user = await userRepository.findById(payload.sub);
 
     if (!user || !user.is_active) {
-      return next(new AppError("User account is inactive or unavailable", 401));
+      return next(new AppError("User account is inactive or unavailable", 401, { code: "ACCOUNT_INACTIVE" }));
     }
 
     req.user = {

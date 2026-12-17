@@ -25,7 +25,7 @@ const isProduction = () => process.env.NODE_ENV === "production";
 // publica el mapa completo de la API.
 function onlyOutsideProduction(req, res, next) {
   if (isProduction()) {
-    return next(new AppError("Route not found", 404));
+    return next(new AppError("Route not found", 404, { code: "ROUTE_NOT_FOUND" }));
   }
 
   return next();
@@ -99,7 +99,7 @@ app.use("/sla", slaRoutes);
 
 // Ruta inexistente: respuesta JSON como el resto de la API.
 app.use((req, res, next) => {
-  next(new AppError("Route not found", 404));
+  next(new AppError("Route not found", 404, { code: "ROUTE_NOT_FOUND" }));
 });
 
 // Error handling

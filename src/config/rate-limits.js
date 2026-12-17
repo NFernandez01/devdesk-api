@@ -26,6 +26,14 @@ export const authRateLimits = {
     prefix: "profile:user",
     limit: 10,
     windowSeconds: 15 * 60
+  },
+
+  // Cambios de preferencias (idioma): aparte del perfil, para que cambiar
+  // de idioma no consuma los intentos de cambio de email o contraseña.
+  preferencesByUser: {
+    prefix: "preferences:user",
+    limit: 30,
+    windowSeconds: 15 * 60
   }
 };
 

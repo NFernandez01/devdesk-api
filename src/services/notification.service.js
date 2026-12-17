@@ -32,7 +32,7 @@ export const notificationService = {
 
     // Inexistente o de otro usuario: la misma respuesta.
     if (!notification) {
-      throw new AppError("Notification not found", 404);
+      throw new AppError("Notification not found", 404, { code: "NOTIFICATION_NOT_FOUND" });
     }
 
     return notification;

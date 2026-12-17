@@ -12,7 +12,7 @@ import { JWT_OPTIONS } from "../config/jwt.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshSessionRepository } from "../repositories/refresh-session.repository.js";
 import { AppError } from "../utils/app-error.js";
-import { LIMITS, requireEmail, requireNewPassword, requireText, validateNewUser } from "../utils/validation.js";
+import { LIMITS, parseLocale, requireEmail, requireNewPassword, requireText, validateNewUser } from "../utils/validation.js";
 
 const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "15m";
 // Inactividad: sin usar la app durante 7 días, la sesión vence.
@@ -109,11 +109,37 @@ function sanitizeUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role
+    role: user.role,
+    // Idioma elegido ("es", "en") o null si nunca eligió.
+    locale: user.locale ?? null
   };
 }
 
 export const authService = {
+  /**
+   * Preferencias de la interfaz (por ahora, el idioma). No pide contraseña:
+   * no cambia nada sensible de la cuenta.
+   */
+  async updatePreferences(userId, data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new AppError("Invalid preferences", 400);
+    }
+
+    const locale = parseLocale(data.locale);
+
+    if (!locale) {
+      throw new AppError("locale is required", 400, { code: "INVALID_LOCALE" });
+    }
+
+    const updated = await userRepository.updateLocale(userId, locale);
+
+    if (!updated) {
+      throw new AppError("User account is inactive or unavailable", 401, { code: "ACCOUNT_INACTIVE" });
+    }
+
+    return { ...sanitizeUser(updated), is_active: updated.is_active };
+  },
+
   async updateProfile(userId, data) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       throw new AppError("Invalid profile data", 400);
@@ -129,12 +155,12 @@ export const authService = {
     let expectedPasswordHash = null;
     if (newPassword) {
       if (typeof data.currentPassword !== "string" || !data.currentPassword) {
-        throw new AppError("Current password is required", 400);
+        throw new AppError("Current password is required", 400, { code: "CURRENT_PASSWORD_REQUIRED" });
       }
 
       const user = await userRepository.findCredentialsById(userId);
       if (!user || !(await bcrypt.compare(data.currentPassword, user.password_hash))) {
-        throw new AppError("Current password is incorrect", 403);
+        throw new AppError("Current password is incorrect", 403, { code: "CURRENT_PASSWORD_INCORRECT" });
       }
       expectedPasswordHash = user.password_hash;
     }
@@ -145,12 +171,12 @@ export const authService = {
         userId, { name, email, passwordHash }, expectedPasswordHash
       );
       if (!updated) {
-        throw new AppError("Account changed. Please try again.", 409);
+        throw new AppError("Account changed. Please try again.", 409, { code: "ACCOUNT_CHANGED" });
       }
       return { ...sanitizeUser(updated), is_active: updated.is_active };
     } catch (error) {
       if (error.code === "23505") {
-        throw new AppError("Email is already registered", 409);
+        throw new AppError("Email is already registered", 409, { code: "EMAIL_TAKEN" });
       }
       throw error;
     }
@@ -159,6 +185,8 @@ export const authService = {
   async register(data) {
     // Mismas reglas que el alta de usuarios por un administrador.
     const { name, email, password } = validateNewUser(data);
+    // Idioma que tenía la pantalla de registro (opcional).
+    const locale = parseLocale(data.locale);
 
     if (!jwtSecret) {
       throw new Error("JWT_SECRET is not configured");
@@ -167,7 +195,7 @@ export const authService = {
     const existingUser = await userRepository.findByEmail(email);
 
     if (existingUser) {
-      throw new AppError("Email is already registered", 409);
+      throw new AppError("Email is already registered", 409, { code: "EMAIL_TAKEN" });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -178,11 +206,12 @@ export const authService = {
       user = await userRepository.create({
         name,
         email,
-        passwordHash
+        passwordHash,
+        locale
       });
     } catch (error) {
       if (error.code === "23505") {
-        throw new AppError("Email is already registered", 409);
+        throw new AppError("Email is already registered", 409, { code: "EMAIL_TAKEN" });
       }
 
       throw error;
@@ -205,17 +234,14 @@ export const authService = {
       typeof data?.email !== "string" ||
       typeof data?.password !== "string"
     ) {
-      throw new AppError("Email and password are required", 400);
+      throw new AppError("Email and password are required", 400, { code: "CREDENTIALS_REQUIRED" });
     }
 
     const email = data.email.trim().toLowerCase();
     const password = data.password;
 
     if (!email || !password) {
-      throw new AppError(
-        "Email and password are required",
-        400
-      );
+      throw new AppError("Email and password are required", 400, { code: "CREDENTIALS_REQUIRED" });
     }
 
     if (!jwtSecret) {
@@ -225,7 +251,7 @@ export const authService = {
     const user = await userRepository.findByEmail(email);
 
     if (!user) {
-      throw new AppError("Invalid email or password", 401);
+      throw new AppError("Invalid email or password", 401, { code: "INVALID_CREDENTIALS" });
     }
 
     const passwordMatches = await bcrypt.compare(
@@ -234,7 +260,7 @@ export const authService = {
     );
 
     if (!passwordMatches || !user.is_active) {
-      throw new AppError("Invalid email or password", 401);
+      throw new AppError("Invalid email or password", 401, { code: "INVALID_CREDENTIALS" });
     }
 
     const token = generateAccessToken(user);
@@ -249,7 +275,7 @@ export const authService = {
 
   async refresh(refreshToken) {
     if (!refreshToken || typeof refreshToken !== "string") {
-      throw new AppError("Refresh token required", 401);
+      throw new AppError("Refresh token required", 401, { code: "SESSION_EXPIRED" });
     }
 
     if (!jwtSecret) {
@@ -268,17 +294,14 @@ export const authService = {
     );
 
     if (result.status === "reused") {
-      throw new AppError(
-        "Refresh token reuse detected. Please log in again.",
-        401
-      );
+      throw new AppError("Refresh token reuse detected. Please log in again.", 401, { code: "SESSION_EXPIRED" });
     }
 
     if (
       result.status !== "rotated" &&
       result.status !== "replayed"
     ) {
-      throw new AppError("Invalid or expired refresh token", 401);
+      throw new AppError("Invalid or expired refresh token", 401, { code: "SESSION_EXPIRED" });
     }
 
     if (result.status === "rotated") {
@@ -298,13 +321,13 @@ export const authService = {
         newRefreshTokenHash
       );
 
-      throw new AppError("Invalid or expired refresh token", 401);
+      throw new AppError("Invalid or expired refresh token", 401, { code: "SESSION_EXPIRED" });
     }
 
     if (!user.is_active) {
       await refreshSessionRepository.revokeAllForUser(user.id);
 
-      throw new AppError("Invalid or expired refresh token", 401);
+      throw new AppError("Invalid or expired refresh token", 401, { code: "SESSION_EXPIRED" });
     }
 
     return {
